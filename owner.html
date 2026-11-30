@@ -260,16 +260,10 @@
       margin: 16px 0;
     }
 
-    @media (min-width: 1680px) {
-      .metrics {
-        grid-template-columns: repeat(6, minmax(0, 1fr));
-        gap: 12px;
-      }
-    }
-
     .metric {
-      padding: 14px 16px;
+      padding: 16px 18px;
       min-width: 0;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -292,16 +286,15 @@
     }
 
     .metric-value {
-      font-size: clamp(1.15rem, 1.45vw, 1.6rem);
+      font-size: clamp(1.15rem, 1.35vw, 1.55rem);
       font-weight: 800;
-      letter-spacing: -0.03em;
+      letter-spacing: -0.025em;
       line-height: 1.2;
       margin: 0;
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
       /* Pastikan nominal angka selalu tampil utuh tanpa pemotongan titik-titik (...) */
       text-overflow: clip;
-      overflow: visible;
     }
 
     .metric-note {
@@ -1868,22 +1861,22 @@
         margin: 12px 0;
       }
       .metric {
-        padding: 11px 9px;
+        padding: 11px 10px;
         border-radius: 14px;
       }
       .metric-label {
-        font-size: 0.7rem;
-        margin-bottom: 5px;
+        font-size: 0.68rem;
+        margin-bottom: 4px;
         letter-spacing: 0.02em;
       }
       .metric-value {
-        font-size: clamp(0.92rem, 3.8vw, 1.15rem);
+        font-size: clamp(0.85rem, 3.5vw, 1.05rem);
         letter-spacing: -0.035em;
-        line-height: 1.18;
+        line-height: 1.15;
       }
       .metric-note {
-        font-size: 0.68rem;
-        margin-top: 5px;
+        font-size: 0.66rem;
+        margin-top: 4px;
         line-height: 1.25;
       }
     }
