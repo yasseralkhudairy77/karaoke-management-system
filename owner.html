@@ -1644,12 +1644,15 @@
       }).format(date).replace(".", ":");
     }
 
-    function formatDisplayDate(value) {
+    function formatDisplayDate(value, includeDay = false) {
       if (!value) return "-";
-      const date = new Date(`${value}T00:00:00+07:00`);
+      const cleanDateStr = String(value).split("T")[0];
+      const date = new Date(`${cleanDateStr}T00:00:00+07:00`);
       if (Number.isNaN(date.getTime())) return String(value);
+      const dayNames = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
       const monthNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Ags", "Sep", "Okt", "Nov", "Des"];
-      return `${String(date.getDate()).padStart(2, "0")}-${monthNames[date.getMonth()]}-${date.getFullYear()}`;
+      const formatted = `${String(date.getDate()).padStart(2, "0")}-${monthNames[date.getMonth()]}-${date.getFullYear()}`;
+      return includeDay ? `${dayNames[date.getDay()]}, ${formatted}` : formatted;
     }
 
     function formatDuration(minutes) {
@@ -2423,7 +2426,7 @@
             </div>
             <div class="modal-info-box">
               <div class="modal-info-label">Tanggal Operasional</div>
-              <div class="modal-info-val">${formatDisplayDate(trx.operational_date)}</div>
+              <div class="modal-info-val"><strong>${formatDisplayDate(trx.operational_date, true)}</strong></div>
             </div>
             <div class="modal-info-box">
               <div class="modal-info-label">Waktu Check-In</div>

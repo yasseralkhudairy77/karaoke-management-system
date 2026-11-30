@@ -93,7 +93,11 @@ function testOwnerTransactionStatusFilter() {
     !ownerHtmlContent.includes('F&B (Makanan & Minuman)${trx.fnb_order_ids'),
     'Baris ringkasan F&B tidak boleh lagi mencetak rentetan ID mentah fnb_order_ids'
   );
-  console.log('  ✓ Modal rincian transaksi (Opsi A), rincian F&B terstruktur, dan aksesibilitas terverifikasi');
+  assert(
+    ownerHtmlContent.includes('formatDisplayDate(trx.operational_date, true)'),
+    'Modal wajib menampilkan format tanggal operasional dengan nama hari (includeDay = true)'
+  );
+  console.log('  ✓ Modal rincian transaksi (Opsi A), rincian F&B terstruktur, tanggal operasional dengan hari, dan aksesibilitas terverifikasi');
 
   // 5. Simulasi logika filter transaksi
   const mockTransactions = [
