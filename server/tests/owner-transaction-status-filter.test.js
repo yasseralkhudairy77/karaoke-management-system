@@ -83,7 +83,17 @@ function testOwnerTransactionStatusFilter() {
     ownerHtmlContent.includes('Escape'),
     'Modal wajib memiliki tombol close, tombol copy ID, dan listener tombol Escape'
   );
-  console.log('  ✓ Modal rincian transaksi (Opsi A), struktur aksesibilitas, dan keyboard listener terverifikasi');
+  assert(
+    ownerHtmlContent.includes('modal-fnb-card') &&
+    ownerHtmlContent.includes('modal-fnb-table') &&
+    ownerHtmlContent.includes('fnb-category-tag'),
+    'Modal wajib memuat styling kartu dan tabel rincian menu F&B (.modal-fnb-card, .modal-fnb-table)'
+  );
+  assert(
+    !ownerHtmlContent.includes('F&B (Makanan & Minuman)${trx.fnb_order_ids'),
+    'Baris ringkasan F&B tidak boleh lagi mencetak rentetan ID mentah fnb_order_ids'
+  );
+  console.log('  ✓ Modal rincian transaksi (Opsi A), rincian F&B terstruktur, dan aksesibilitas terverifikasi');
 
   // 5. Simulasi logika filter transaksi
   const mockTransactions = [

@@ -824,6 +824,57 @@
       color: var(--gold);
     }
 
+    .modal-fnb-card, .modal-lc-card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(242, 196, 91, 0.16);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .modal-fnb-table, .modal-lc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    .modal-fnb-table th, .modal-lc-table th {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(242, 196, 91, 0.12);
+    }
+
+    .modal-fnb-table td, .modal-lc-table td {
+      padding: 9px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+
+    .modal-fnb-table tr:last-child td, .modal-lc-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .modal-fnb-table tr.total-row td, .modal-lc-table tr.total-row td {
+      background: rgba(242, 196, 91, 0.04);
+      font-weight: 700;
+      border-top: 1px dashed rgba(242, 196, 91, 0.2);
+    }
+
+    .fnb-category-tag {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(242, 196, 91, 0.1);
+      color: var(--gold);
+      margin-left: 6px;
+      display: inline-block;
+    }
+
     .modal-alert-box {
       border-radius: 8px;
       padding: 10px 12px;
@@ -2437,7 +2488,7 @@
               <strong>${formatCurrency(trx.room_total)}</strong>
             </div>
             <div class="modal-breakdown-row">
-              <span>F&B (Makanan & Minuman)${trx.fnb_order_ids ? ` <span class="small muted" style="font-size:0.75rem;">[${safe(trx.fnb_order_ids)}]</span>` : ''}</span>
+              <span>F&B (Makanan & Minuman)</span>
               <strong>${formatCurrency(trx.fnb_total)}</strong>
             </div>
             <div class="modal-breakdown-row">
@@ -2479,6 +2530,85 @@
             ` : ''}
           </div>
         </div>
+
+        ${Number(trx.fnb_total || 0) > 0 ? `
+        <!-- Rincian Pesanan F&B -->
+        <div>
+          <div class="modal-section-title">🍽️ Rincian Pesanan F&B ${Array.isArray(trx.fnb_items) && trx.fnb_items.length > 0 ? `(${trx.fnb_items.length} Menu)` : ''}</div>
+          ${Array.isArray(trx.fnb_items) && trx.fnb_items.length > 0 ? `
+          <div class="modal-fnb-card">
+            <table class="modal-fnb-table">
+              <thead>
+                <tr>
+                  <th style="text-align: left;">Menu & Minuman</th>
+                  <th style="text-align: center; width: 64px;">Qty</th>
+                  <th style="text-align: right; width: 120px;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${trx.fnb_items.map(item => `
+                  <tr>
+                    <td>
+                      <strong>${safe(item.menu_name || item.name || '-')}</strong>
+                      ${item.category ? `<span class="fnb-category-tag">${safe(item.category)}</span>` : ''}
+                    </td>
+                    <td style="text-align: center;"><strong>${item.quantity || 1}x</strong></td>
+                    <td style="text-align: right;">${formatCurrency(item.subtotal || item.total || 0)}</td>
+                  </tr>
+                `).join('')}
+                <tr class="total-row">
+                  <td colspan="2"><strong>Total F&B</strong></td>
+                  <td style="text-align: right;"><strong class="text-gold">${formatCurrency(trx.fnb_total)}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          ` : `
+          <div class="modal-fnb-card" style="padding: 12px 14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <strong>Total Tagihan F&B: ${formatCurrency(trx.fnb_total)}</strong>
+                <div class="small muted">${(trx.fnb_order_ids ? String(trx.fnb_order_ids).split(',').filter(Boolean).length : 0)} pesanan F&B tercatat</div>
+              </div>
+            </div>
+            <div class="small muted" style="margin-top: 6px; line-height: 1.4;">
+              💡 Rincian menu lengkap (seperti Anggur Merah, Bir, Snack) otomatis dimuat saat data sinkronisasi item diterima.
+            </div>
+          </div>
+          `}
+        </div>
+        ` : ''}
+
+        ${Number(trx.lc_total || 0) > 0 && Array.isArray(trx.lc_details) && trx.lc_details.length > 0 ? `
+        <!-- Rincian Pemandu Lagu (LC) -->
+        <div>
+          <div class="modal-section-title">🎤 Rincian Pemandu Lagu (LC) (${trx.lc_details.length} Orang)</div>
+          <div class="modal-lc-card">
+            <table class="modal-lc-table">
+              <thead>
+                <tr>
+                  <th style="text-align: left;">Nama LC</th>
+                  <th style="text-align: center; width: 80px;">Durasi</th>
+                  <th style="text-align: right; width: 120px;">Fee</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${trx.lc_details.map(lc => `
+                  <tr>
+                    <td><strong>${safe(lc.lc_name || '-')}</strong></td>
+                    <td style="text-align: center;">${formatDuration(lc.duration_minutes || 0)}</td>
+                    <td style="text-align: right;">${formatCurrency(lc.fee || lc.total || 0)}</td>
+                  </tr>
+                `).join('')}
+                <tr class="total-row">
+                  <td colspan="2"><strong>Total LC</strong></td>
+                  <td style="text-align: right;"><strong class="text-gold">${formatCurrency(trx.lc_total)}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        ` : ''}
 
         ${trx.correction_note ? `
         <div class="modal-alert-box correction">

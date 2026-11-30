@@ -559,6 +559,70 @@ async function buildOwnerMirrorSnapshot(options = {}) {
     (salesCommissionsRes?.rows || []).map(row => [row.transaction_id, row])
   );
 
+  const allOrderIds = Array.from(new Set(
+    (transactionsRes.rows || []).flatMap(transaction => parseFnbOrderIds(transaction.fnb_order_ids))
+  ));
+  let fnbItemsByOrderId = new Map();
+  if (allOrderIds.length > 0) {
+    const itemsRes = await db.query(`
+      SELECT
+        order_id,
+        menu_id,
+        menu_name,
+        category,
+        SUM(quantity) AS quantity,
+        SUM(subtotal) AS subtotal
+      FROM fnb_order_items
+      WHERE order_id = ANY($1::text[]) AND (is_voided IS FALSE OR is_voided IS NULL)
+      GROUP BY order_id, menu_id, menu_name, category
+      ORDER BY subtotal DESC, quantity DESC, menu_name ASC
+    `, [allOrderIds]).catch(() => ({ rows: [] }));
+
+    for (const row of (itemsRes.rows || [])) {
+      const list = fnbItemsByOrderId.get(row.order_id) || [];
+      list.push({
+        menu_id: row.menu_id || '',
+        menu_name: row.menu_name || '',
+        category: row.category || '',
+        quantity: Number(row.quantity || 0),
+        subtotal: money(row.subtotal)
+      });
+      fnbItemsByOrderId.set(row.order_id, list);
+    }
+  }
+
+  const allTrxIds = (transactionsRes.rows || []).map(t => t.transaction_id).filter(Boolean);
+  let lcDetailsByTrxId = new Map();
+  if (allTrxIds.length > 0) {
+    const lcLogsRes = await db.query(`
+      SELECT
+        closed_transaction_id,
+        lc_id,
+        lc_name,
+        duration_minutes,
+        rate_per_hour,
+        rate
+      FROM lc_work_logs
+      WHERE status <> 'cancelled'
+        AND closed_transaction_id = ANY($1::text[])
+      ORDER BY created_at ASC
+    `, [allTrxIds]).catch(() => ({ rows: [] }));
+
+    for (const row of (lcLogsRes.rows || [])) {
+      const list = lcDetailsByTrxId.get(row.closed_transaction_id) || [];
+      const rate = Number(row.rate_per_hour || row.rate || 0);
+      const durHours = (Number(row.duration_minutes || 0) / 60);
+      list.push({
+        lc_id: row.lc_id || '',
+        lc_name: row.lc_name || '',
+        duration_minutes: Number(row.duration_minutes || 0),
+        rate_per_hour: rate,
+        fee: Math.round(durHours * rate)
+      });
+      lcDetailsByTrxId.set(row.closed_transaction_id, list);
+    }
+  }
+
   const rooms = roomsRes.rows.map(room => {
     const roomOpenFnbOrders = openFnbOrders.filter(order => {
       if (order.room_id && order.room_id === room.room_id) return true;
@@ -599,6 +663,24 @@ async function buildOwnerMirrorSnapshot(options = {}) {
     const grandTotal = money(transaction.grand_total);
     const netTotal = Math.max(0, grandTotal - commissionAmount);
 
+    const trxOrderIds = parseFnbOrderIds(transaction.fnb_order_ids);
+    const consolidatedFnb = new Map();
+    for (const oId of trxOrderIds) {
+      const orderItems = fnbItemsByOrderId.get(oId) || [];
+      for (const item of orderItems) {
+        const key = item.menu_id || item.menu_name;
+        const existing = consolidatedFnb.get(key);
+        if (existing) {
+          existing.quantity += item.quantity;
+          existing.subtotal += item.subtotal;
+        } else {
+          consolidatedFnb.set(key, { ...item });
+        }
+      }
+    }
+    const trxFnbItems = Array.from(consolidatedFnb.values()).sort((a, b) => b.subtotal - a.subtotal);
+    const trxLcDetails = lcDetailsByTrxId.get(transaction.transaction_id) || [];
+
     return {
       transaction_id: transaction.transaction_id,
       room_id: transaction.room_id,
@@ -612,6 +694,8 @@ async function buildOwnerMirrorSnapshot(options = {}) {
       fnb_total: money(transaction.fnb_total),
       lc_total: money(transaction.lc_total),
       grand_total: grandTotal,
+      fnb_items: trxFnbItems,
+      lc_details: trxLcDetails,
       sales_commission: commission ? {
         commission_id: commission.commission_id,
         transaction_id: commission.transaction_id,
