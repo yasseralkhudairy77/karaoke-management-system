@@ -255,7 +255,7 @@
 
     .metrics {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 12px;
       margin: 16px 0;
     }
@@ -1528,6 +1528,101 @@
     .analytics-stacked-segment.cash { background: #fcd34d; }
     .analytics-stacked-segment.transfer { background: #60a5fa; }
 
+    /* Overview Compact Chart */
+    .overview-chart-panel {
+      margin-bottom: 20px;
+      padding: 16px 20px;
+    }
+
+    .overview-chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .overview-chart-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .overview-chart-title-group h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .overview-chart-subtitle {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 500;
+    }
+
+    .overview-chart-pills {
+      display: inline-flex;
+      background: rgba(0, 0, 0, 0.4);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      padding: 2px;
+      gap: 3px;
+    }
+
+    .overview-chart-pill {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 16px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .overview-chart-pill:hover {
+      color: var(--text);
+    }
+
+    .overview-chart-pill.active {
+      background: var(--gold);
+      color: #18130e;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+    }
+
+    .overview-chart-scroll-wrapper {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 4px;
+    }
+
+    .overview-chart-scroll-wrapper::-webkit-scrollbar {
+      height: 4px;
+    }
+
+    .overview-chart-scroll-wrapper::-webkit-scrollbar-thumb {
+      background: rgba(242, 196, 91, 0.2);
+      border-radius: 4px;
+    }
+
+    .overview-bar-chart {
+      display: flex;
+      align-items: flex-end;
+      height: 145px;
+      gap: 6px;
+      padding-top: 24px;
+      position: relative;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .overview-bar-chart.scrollable {
+      min-width: 620px;
+    }
+
     .analytics-legend-list {
       display: flex;
       flex-direction: column;
@@ -1588,9 +1683,9 @@
       transition: width 0.3s ease;
     }
 
-    @media (max-width: 1080px) {
+    @media (max-width: 1280px) {
       .metrics {
-        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 10px;
       }
       .metric {
@@ -1605,16 +1700,18 @@
       .header, .toolbar { flex-direction: column; align-items: stretch; }
       .brand-heading { align-items: flex-start; }
       .status-card { text-align: left; }
-      .metrics { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
       .two-col { grid-template-columns: 1fr; }
       .rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
-    @media (max-width: 560px) {
-      .brand-logo { width: 70px; height: 70px; border-radius: 18px; }
+    @media (max-width: 640px) {
       .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .metric { padding: 12px 10px; }
       .metric-value { font-size: 1.05rem; }
+    }
+
+    @media (max-width: 560px) {
+      .brand-logo { width: 70px; height: 70px; border-radius: 18px; }
       .rooms { grid-template-columns: 1fr; }
       table { font-size: 0.82rem; }
     }
@@ -1742,6 +1839,7 @@
     let inventorySearchKeyword = "";
     let fnbPhysicalSearchKeyword = "";
     let analyticsChartMode = "hourly";
+    let overviewChartMode = "daily";
     let analyticsCompareTo = "previous_period";
     let customAnalyticsData = null;
 
@@ -1957,6 +2055,171 @@
       `;
     }
 
+    function renderOverviewChart(snapshot) {
+      const summary = snapshot.summary || {};
+      const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
+      let dailyTrend = snapshot.analytics?.dailyTrend;
+
+      if (!Array.isArray(dailyTrend) || dailyTrend.length === 0) {
+        const map = new Map();
+        for (const t of transactions) {
+          if (t.payment_status === 'cancelled') continue;
+          const d = t.operational_date || (t.start_time ? t.start_time.split('T')[0] : '');
+          if (!d) continue;
+          if (!map.has(d)) {
+            map.set(d, { date: d, revenue: 0, sessions: 0, room_hours: 0 });
+          }
+          const item = map.get(d);
+          item.revenue += Number(t.grand_total || 0);
+          item.sessions += 1;
+          item.room_hours += Number(t.duration_minutes || 0) / 60;
+        }
+        dailyTrend = Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
+      }
+
+      let chartBars = [];
+      let chartSubtitle = "";
+      let isScrollable = false;
+
+      if (overviewChartMode === "weekly") {
+        chartSubtitle = "Akumulasi omzet per interval minggu";
+        const weeks = [
+          { label: "Mg 1", title: "Minggu 1 (Tgl 01 - 07)", startDay: 1, endDay: 7, rev: 0, trx: 0, hours: 0 },
+          { label: "Mg 2", title: "Minggu 2 (Tgl 08 - 14)", startDay: 8, endDay: 14, rev: 0, trx: 0, hours: 0 },
+          { label: "Mg 3", title: "Minggu 3 (Tgl 15 - 21)", startDay: 15, endDay: 21, rev: 0, trx: 0, hours: 0 },
+          { label: "Mg 4", title: "Minggu 4 (Tgl 22 - 28)", startDay: 22, endDay: 28, rev: 0, trx: 0, hours: 0 },
+          { label: "Mg 5", title: "Minggu 5 (Tgl 29 - 31)", startDay: 29, endDay: 31, rev: 0, trx: 0, hours: 0 },
+        ];
+
+        dailyTrend.forEach(item => {
+          const parts = (item.date || item.operational_date || '').split('-');
+          const day = parts.length === 3 ? parseInt(parts[2], 10) : 1;
+          const rev = Number(item.daily_revenue ?? item.revenue ?? item.currentRevenue ?? 0);
+          const trx = Number(item.trx_count ?? item.sessions ?? item.currentSessions ?? 0);
+          const hours = Number(item.daily_room_hours ?? item.room_hours ?? item.currentRoomHours ?? 0);
+          const w = weeks.find(wk => day >= wk.startDay && day <= wk.endDay);
+          if (w) {
+            w.rev += rev;
+            w.trx += trx;
+            w.hours += hours;
+          }
+        });
+
+        const activeWeeks = weeks.filter(w => w.rev > 0 || w.startDay <= 28);
+        const maxRev = Math.max(1, ...activeWeeks.map(w => w.rev));
+
+        chartBars = activeWeeks.map(w => {
+          const pct = Math.max(4, Math.round((w.rev / maxRev) * 100));
+          const isPeak = w.rev === maxRev && w.rev > 0;
+          return {
+            title: w.title,
+            rev: w.rev,
+            sessions: w.trx,
+            hours: w.hours,
+            pct: pct,
+            isPeak: isPeak,
+            compact: w.rev > 0 ? formatCompactCurrency(w.rev) : '',
+            label: w.label
+          };
+        });
+      } else if (overviewChartMode === "monthly") {
+        chartSubtitle = "Performa total omzet bulanan";
+        const monthMap = new Map();
+        dailyTrend.forEach(item => {
+          const d = item.date || item.operational_date || '';
+          const ym = d ? d.substring(0, 7) : 'Bulan Berjalan';
+          if (!monthMap.has(ym)) {
+            monthMap.set(ym, { ym, rev: 0, trx: 0, hours: 0 });
+          }
+          const m = monthMap.get(ym);
+          m.rev += Number(item.daily_revenue ?? item.revenue ?? item.currentRevenue ?? 0);
+          m.trx += Number(item.trx_count ?? item.sessions ?? item.currentSessions ?? 0);
+          m.hours += Number(item.daily_room_hours ?? item.room_hours ?? item.currentRoomHours ?? 0);
+        });
+
+        const months = Array.from(monthMap.values());
+        const maxRev = Math.max(1, ...months.map(m => m.rev));
+
+        chartBars = months.map(m => {
+          const pct = Math.max(4, Math.round((m.rev / maxRev) * 100));
+          const isPeak = m.rev === maxRev && m.rev > 0;
+          const monthName = formatDisplayDate(`${m.ym}-01`).replace(/^\d+\s+/, '');
+          return {
+            title: `Bulan ${monthName || m.ym}`,
+            rev: m.rev,
+            sessions: m.trx,
+            hours: m.hours,
+            pct: pct,
+            isPeak: isPeak,
+            compact: m.rev > 0 ? formatCompactCurrency(m.rev) : '',
+            label: monthName.slice(0, 7) || m.ym
+          };
+        });
+      } else {
+        chartSubtitle = "Tren omzet per hari operasional";
+        const maxRev = Math.max(1, ...dailyTrend.map(d => Number(d.daily_revenue ?? d.revenue ?? d.currentRevenue ?? 0)));
+        if (dailyTrend.length > 14) isScrollable = true;
+
+        chartBars = dailyTrend.map(d => {
+          const rev = Number(d.daily_revenue ?? d.revenue ?? d.currentRevenue ?? 0);
+          const sessions = Number(d.trx_count ?? d.sessions ?? d.currentSessions ?? 0);
+          const hours = Number(d.daily_room_hours ?? d.room_hours ?? d.currentRoomHours ?? 0);
+          const pct = Math.max(4, Math.round((rev / maxRev) * 100));
+          const isPeak = rev === maxRev && rev > 0;
+          const dateStr = d.date || d.operational_date || '';
+          const dayNum = dateStr ? dateStr.split('-')[2] : '';
+          const label = d.dateLabel ? d.dateLabel.split(' ')[0] : dayNum;
+
+          return {
+            title: d.dateLabel || formatDisplayDate(dateStr, true),
+            rev: rev,
+            sessions: sessions,
+            hours: hours,
+            pct: pct,
+            isPeak: isPeak,
+            compact: rev > 0 ? formatCompactCurrency(rev) : '',
+            label: label
+          };
+        });
+      }
+
+      const barsHtml = chartBars.length > 0 ? chartBars.map(b => `
+        <div class="analytics-bar-col"
+             data-tooltip-title="${safe(b.title)}"
+             data-tooltip-rev="${formatCurrency(b.rev)}"
+             data-tooltip-sessions="${b.sessions ? formatNumber(b.sessions) + ' Transaksi' : ''}"
+             data-tooltip-hours="${b.hours ? b.hours.toFixed(1) + ' Jam Sewa' : ''}">
+          <div class="analytics-bar-track ${b.rev > 0 ? 'has-data' : ''}">
+            <div class="analytics-bar-fill ${b.isPeak ? 'peak' : ''}" style="height: ${b.pct}%;">
+              ${b.compact ? `<span class="analytics-bar-value-tip">${b.compact}</span>` : ""}
+            </div>
+          </div>
+          <div class="analytics-bar-label">${safe(b.label)}</div>
+        </div>
+      `).join("") : '<div class="empty">Belum ada data pendapatan pada mode ini.</div>';
+
+      return `
+        <section class="panel overview-chart-panel">
+          <div class="overview-chart-header">
+            <div class="overview-chart-title-group">
+              <h2>📊 Tren Pendapatan</h2>
+              <span class="overview-chart-subtitle">${safe(chartSubtitle)}</span>
+            </div>
+            <div class="overview-chart-pills" role="tablist" aria-label="Pilihan Rentang Grafik">
+              <button type="button" class="overview-chart-pill ${overviewChartMode === 'daily' ? 'active' : ''}" data-overview-chart="daily">Harian</button>
+              <button type="button" class="overview-chart-pill ${overviewChartMode === 'weekly' ? 'active' : ''}" data-overview-chart="weekly">Mingguan</button>
+              <button type="button" class="overview-chart-pill ${overviewChartMode === 'monthly' ? 'active' : ''}" data-overview-chart="monthly">Bulanan</button>
+            </div>
+          </div>
+          <div class="overview-chart-scroll-wrapper">
+            <div class="overview-bar-chart ${isScrollable ? 'scrollable' : ''}">
+              ${barsHtml}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
     function renderOverview(snapshot) {
       const summary = snapshot.summary || {};
       const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
@@ -2029,6 +2292,7 @@
 
       return `
         ${renderMetrics(snapshot)}
+        ${renderOverviewChart(snapshot)}
         <section class="two-col">
           <div class="panel">
             <h2>Ringkasan Shift & Finansial</h2>
@@ -3637,6 +3901,14 @@
       if (chartBtn) {
         analyticsChartMode = chartBtn.dataset.analyticsChart;
         renderContent();
+        return;
+      }
+
+      const overviewChartBtn = event.target.closest("[data-overview-chart]");
+      if (overviewChartBtn) {
+        overviewChartMode = overviewChartBtn.dataset.overviewChart;
+        renderContent();
+        return;
       }
     });
 

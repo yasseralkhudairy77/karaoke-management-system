@@ -155,7 +155,31 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Fitur 3 Pilar Omzet (Room, F&B, LC) dan Quick Jump terverifikasi');
 
-  // 8. Simulasi logika filter transaksi
+  // 8. Validasi Fitur Grafik Tren Ringkas di Overview (Harian / Mingguan / Bulanan)
+  assert(
+    ownerHtmlContent.includes('.overview-chart-panel') &&
+    ownerHtmlContent.includes('.overview-chart-pills') &&
+    ownerHtmlContent.includes('.overview-bar-chart'),
+    'owner.html wajib memuat styling untuk .overview-chart-panel dan .overview-bar-chart'
+  );
+  assert(
+    ownerHtmlContent.includes('let overviewChartMode = "daily";') &&
+    ownerHtmlContent.includes('function renderOverviewChart'),
+    'owner.html wajib mendeklarasikan state overviewChartMode dan fungsi renderOverviewChart'
+  );
+  assert(
+    ownerHtmlContent.includes('data-overview-chart="daily"') &&
+    ownerHtmlContent.includes('data-overview-chart="weekly"') &&
+    ownerHtmlContent.includes('data-overview-chart="monthly"'),
+    'Grafik Overview wajib memiliki 3 tombol toggle: Harian, Mingguan, Bulanan'
+  );
+  assert(
+    ownerHtmlContent.includes('event.target.closest("[data-overview-chart]")'),
+    'Event listener wajib menangani pergantian mode grafik [data-overview-chart]'
+  );
+  console.log('  ✓ Fitur Grafik Tren Ringkas di Overview (Harian, Mingguan, Bulanan) terverifikasi');
+
+  // 9. Simulasi logika filter transaksi
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
     { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },
