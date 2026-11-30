@@ -383,17 +383,146 @@
     .rooms {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 12px;
+      gap: 14px;
     }
 
     .room-card {
-      padding: 14px;
+      padding: 16px;
+      border-radius: 16px;
       background: var(--panel-soft);
+      border: 1px solid var(--border);
+      transition: all 0.2s ease;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .room-card.occupied {
+      background: rgba(239, 68, 68, 0.08);
+      border-color: rgba(239, 68, 68, 0.45);
+      box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+    }
+
+    .room-card.occupied:hover {
+      border-color: #ef4444;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(239, 68, 68, 0.22);
+    }
+
+    .room-card.available {
+      background: rgba(34, 197, 94, 0.06);
+      border-color: rgba(34, 197, 94, 0.38);
+      box-shadow: 0 4px 16px rgba(34, 197, 94, 0.08);
+    }
+
+    .room-card.available:hover {
+      border-color: #22c55e;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(34, 197, 94, 0.18);
+    }
+
+    .room-card.cleaning {
+      background: rgba(245, 158, 11, 0.09);
+      border-color: rgba(245, 158, 11, 0.45);
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.1);
+    }
+
+    .room-card.cleaning:hover {
+      border-color: #f59e0b;
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(245, 158, 11, 0.2);
+    }
+
+    .room-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 8px;
     }
 
     .room-name {
       font-weight: 900;
-      margin-bottom: 8px;
+      font-size: 1.08rem;
+      margin-bottom: 0;
+      color: var(--text);
+    }
+
+    .room-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: rgba(255, 255, 255, 0.78);
+    }
+
+    .room-meta .meta-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .room-meta .open-fnb-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(242, 196, 91, 0.14);
+      border: 1px solid rgba(242, 196, 91, 0.3);
+      padding: 4px 9px;
+      border-radius: 6px;
+      color: var(--gold);
+      font-weight: 700;
+      margin-top: 4px;
+      font-size: 0.8rem;
+    }
+
+    .room-filter-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .room-filter-btn {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .room-filter-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    .room-filter-btn.active {
+      background: var(--gold);
+      color: #18130e;
+      border-color: var(--gold);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+
+    .room-filter-count {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.25);
+    }
+
+    .room-filter-btn.active .room-filter-count {
+      background: rgba(0, 0, 0, 0.35);
+      color: #fff;
     }
 
     .badge {
@@ -404,6 +533,24 @@
       font-size: 0.72rem;
       font-weight: 900;
       text-transform: uppercase;
+    }
+
+    .badge.available {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: #22c55e;
+      color: #86efac;
+    }
+
+    .badge.occupied {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: #ef4444;
+      color: #fca5a5;
+    }
+
+    .badge.cleaning {
+      background: rgba(245, 158, 11, 0.2);
+      border-color: #f59e0b;
+      color: #fcd34d;
     }
 
     .available, .safe { color: var(--green); }
@@ -1840,6 +1987,7 @@
     let fnbPhysicalSearchKeyword = "";
     let analyticsChartMode = "hourly";
     let overviewChartMode = "daily";
+    let roomStatusFilter = "all";
     let analyticsCompareTo = "previous_period";
     let customAnalyticsData = null;
 
@@ -2010,7 +2158,7 @@
         ? `data-go-to-tab="transactions" data-filter-status="paid" tabindex="0" role="button" aria-label="Lihat ${paidTrxCount} transaksi lunas" title="Klik untuk membuka menu Transaksi (${formatCurrency(paidRev)} lunas)"`
         : '';
       const paidMetricNote = paidRev > 0
-        ? `${formatNumber(paidTrxCount)} transaksi lunas &rsaquo;`
+        ? `${formatNumber(paidTrxCount)} transaksi lunas ›`
         : `${formatNumber(paidTrxCount)} transaksi lunas`;
 
       const roomRev = Number(summary.total_room_revenue !== undefined
@@ -2022,7 +2170,7 @@
         ? `data-go-to-tab="transactions" tabindex="0" role="button" aria-label="Lihat ${roomTrxCount} transaksi sewa room" title="Klik untuk membuka menu Transaksi (${formatCurrency(roomRev)} sewa room)"`
         : '';
       const roomMetricNote = roomRev > 0
-        ? `${formatNumber(roomTrxCount)} sesi sewa room &rsaquo;`
+        ? `${formatNumber(roomTrxCount)} sesi sewa room ›`
         : `${formatNumber(roomTrxCount)} sesi sewa`;
 
       const fnbQty = Number(snapshot.fnb_sold_summary?.total_qty || 0);
@@ -2031,7 +2179,7 @@
         ? `data-go-to-tab="fnb_sold" tabindex="0" role="button" aria-label="Lihat rincian menu F&B terjual" title="Klik untuk membuka menu F&B Terjual (${formatCurrency(fnbRev)})"`
         : '';
       const fnbMetricNote = fnbRev > 0
-        ? `${formatNumber(fnbQty)} item terjual &rsaquo;`
+        ? `${formatNumber(fnbQty)} item terjual ›`
         : `${formatNumber(fnbQty)} item terjual`;
 
       const lcCount = Number(snapshot.lc_performance?.active_lc_count || 0);
@@ -2040,7 +2188,7 @@
         ? `data-go-to-tab="lc" tabindex="0" role="button" aria-label="Lihat performa LC" title="Klik untuk membuka menu LC Performance (${formatCurrency(lcRev)})"`
         : '';
       const lcMetricNote = lcRev > 0
-        ? `${formatNumber(lcCount)} LC perform &rsaquo;`
+        ? `${formatNumber(lcCount)} LC perform ›`
         : `${formatNumber(lcCount)} LC perform`;
 
       return `
@@ -2253,7 +2401,7 @@
             <td>
               <div class="overview-paid-cell">
                 <span>Omzet Lunas (Gross)</span>
-                <span class="paid-jump-badge" aria-hidden="true">Lihat Transaksi &rsaquo;</span>
+                <span class="paid-jump-badge" aria-hidden="true">Lihat Transaksi ›</span>
               </div>
             </td>
             <td class="right">
@@ -2267,7 +2415,7 @@
             <td>
               <div class="overview-room-cell">
                 <span>Sewa Room</span>
-                <span class="room-jump-badge" aria-hidden="true">Lihat Transaksi &rsaquo;</span>
+                <span class="room-jump-badge" aria-hidden="true">Lihat Transaksi ›</span>
               </div>
             </td>
             <td class="right">
@@ -2281,7 +2429,7 @@
             <td>
               <div class="overview-unpaid-cell">
                 <span>Belum Dibayar</span>
-                <span class="unpaid-jump-badge" aria-hidden="true">Lihat Transaksi &rsaquo;</span>
+                <span class="unpaid-jump-badge" aria-hidden="true">Lihat Transaksi ›</span>
               </div>
             </td>
             <td class="right">
@@ -2826,29 +2974,62 @@
     }
 
     function renderRooms(snapshot) {
-      const rooms = Array.isArray(snapshot.rooms) ? snapshot.rooms : [];
+      const allRooms = Array.isArray(snapshot.rooms) ? snapshot.rooms : [];
+      const countAll = allRooms.length;
+      const countOccupied = allRooms.filter(r => r.status === "occupied").length;
+      const countAvailable = allRooms.filter(r => r.status === "available" || !r.status).length;
+      const countCleaning = allRooms.filter(r => r.status === "cleaning").length;
+
+      const filteredRooms = allRooms.filter(r => {
+        if (roomStatusFilter === "occupied") return r.status === "occupied";
+        if (roomStatusFilter === "available") return r.status === "available" || !r.status;
+        if (roomStatusFilter === "cleaning") return r.status === "cleaning";
+        return true;
+      });
+
       return `
         ${renderMetrics(snapshot)}
         <section class="panel">
-          <h2>Status Ruangan</h2>
+          <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+            <h2 style="margin: 0;">Status Ruangan Karaoke</h2>
+            <div class="room-filter-pills" role="tablist" aria-label="Filter Status Ruangan">
+              <button type="button" class="room-filter-btn ${roomStatusFilter === 'all' ? 'active' : ''}" data-room-status="all">
+                Semua <span class="room-filter-count">${countAll}</span>
+              </button>
+              <button type="button" class="room-filter-btn ${roomStatusFilter === 'occupied' ? 'active' : ''}" data-room-status="occupied">
+                🔴 Terisi <span class="room-filter-count">${countOccupied}</span>
+              </button>
+              <button type="button" class="room-filter-btn ${roomStatusFilter === 'available' ? 'active' : ''}" data-room-status="available">
+                🟢 Tersedia <span class="room-filter-count">${countAvailable}</span>
+              </button>
+              ${countCleaning > 0 ? `
+              <button type="button" class="room-filter-btn ${roomStatusFilter === 'cleaning' ? 'active' : ''}" data-room-status="cleaning">
+                🧹 Dibersihkan <span class="room-filter-count">${countCleaning}</span>
+              </button>
+              ` : ''}
+            </div>
+          </div>
           <div class="rooms">
-            ${rooms.length ? rooms.map(room => {
+            ${filteredRooms.length ? filteredRooms.map(room => {
               const tone = room.status === "occupied" ? "occupied" : room.status === "cleaning" ? "cleaning" : "available";
+              const statusLabel = tone === "occupied" ? "🔴 Terisi" : tone === "cleaning" ? "🧹 Dibersihkan" : "🟢 Tersedia";
               const orders = Array.isArray(room.open_fnb_orders) ? room.open_fnb_orders : [];
               return `
-                <article class="room-card">
-                  <div class="room-name">${safe(room.room_name || room.room_id)}</div>
-                  <span class="badge ${tone}">${safe(room.status || "-")}</span>
+                <article class="room-card ${tone}">
+                  <div class="room-header">
+                    <span class="room-name">${safe(room.room_name || room.room_id)}</span>
+                    <span class="badge ${tone}">${statusLabel}</span>
+                  </div>
                   <div class="room-meta">
-                    <div>Tarif: ${formatCurrency(room.rate_per_hour)} / jam</div>
-                    ${room.start_time_wib ? `<div>Mulai: ${formatSimpleDateTime(room.start_time_wib)}</div>` : ""}
-                    ${room.scheduled_end_time_wib ? `<div>Selesai: ${formatSimpleDateTime(room.scheduled_end_time_wib)}</div>` : ""}
-                    ${Number(room.open_fnb_total) > 0 ? `<div>Open F&B: ${formatCurrency(room.open_fnb_total)}</div>` : ""}
-                    ${orders.length ? `<div>${formatNumber(orders.length)} order F&B terbuka</div>` : ""}
+                    <div><strong>Tarif:</strong> ${formatCurrency(room.rate_per_hour)} / jam</div>
+                    ${room.start_time_wib ? `<div><strong>Mulai:</strong> ${formatSimpleDateTime(room.start_time_wib)}</div>` : ""}
+                    ${room.scheduled_end_time_wib ? `<div><strong>Selesai:</strong> ${formatSimpleDateTime(room.scheduled_end_time_wib)}</div>` : ""}
+                    ${Number(room.open_fnb_total) > 0 ? `<div class="open-fnb-tag">🍽️ Pesanan F&B Berjalan: ${formatCurrency(room.open_fnb_total)}</div>` : ""}
+                    ${orders.length ? `<div style="font-size: 0.78rem; color: var(--muted); margin-top: 2px;">${formatNumber(orders.length)} pesanan F&B aktif</div>` : ""}
                   </div>
                 </article>
               `;
-            }).join("") : '<div class="empty">Belum ada data status room dari kasir untuk periode ini.</div>'}
+            }).join("") : '<div class="empty">Tidak ada ruangan dengan status ini.</div>'}
           </div>
         </section>
       `;
@@ -3315,7 +3496,7 @@
                   <td>
                     <div class="trx-id-row">
                       <span class="trx-id-code">${safe(trx.transaction_id || "-")}</span>
-                      <span class="trx-view-btn" aria-hidden="true">Rincian &rsaquo;</span>
+                      <span class="trx-view-btn" aria-hidden="true">Rincian ›</span>
                     </div>
                     <div class="small">${safe(trx.room_name || trx.room_id || "-")} · ${formatSimpleDateTime(trx.end_time_wib || trx.created_at)}</div>
                     ${Array.isArray(trx.room_journey) && trx.room_journey.length > 1
@@ -3907,6 +4088,13 @@
       const overviewChartBtn = event.target.closest("[data-overview-chart]");
       if (overviewChartBtn) {
         overviewChartMode = overviewChartBtn.dataset.overviewChart;
+        renderContent();
+        return;
+      }
+
+      const roomStatusBtn = event.target.closest("[data-room-status]");
+      if (roomStatusBtn) {
+        roomStatusFilter = roomStatusBtn.dataset.roomStatus;
         renderContent();
         return;
       }

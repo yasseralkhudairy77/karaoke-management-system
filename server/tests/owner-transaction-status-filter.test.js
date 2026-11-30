@@ -179,7 +179,44 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Fitur Grafik Tren Ringkas di Overview (Harian, Mingguan, Bulanan) terverifikasi');
 
-  // 9. Simulasi logika filter transaksi
+  // 9. Validasi Room Card Warna Sesuai Kasir & Lokalisasi Bahasa Indonesia
+  assert(
+    ownerHtmlContent.includes('.room-card.occupied') &&
+    ownerHtmlContent.includes('.room-card.available') &&
+    ownerHtmlContent.includes('.room-card.cleaning'),
+    'owner.html wajib memuat styling kartu ruangan dengan warna kasir (.room-card.occupied, .available, .cleaning)'
+  );
+  assert(
+    ownerHtmlContent.includes('.badge.occupied') &&
+    ownerHtmlContent.includes('.badge.available') &&
+    ownerHtmlContent.includes('.badge.cleaning'),
+    'owner.html wajib memuat styling badge status (.badge.occupied, .available, .cleaning)'
+  );
+  assert(
+    ownerHtmlContent.includes('🔴 Terisi') &&
+    ownerHtmlContent.includes('🟢 Tersedia') &&
+    ownerHtmlContent.includes('🧹 Dibersihkan'),
+    'owner.html wajib memuat teks status Bahasa Indonesia (🔴 Terisi, 🟢 Tersedia, 🧹 Dibersihkan)'
+  );
+  assert(
+    ownerHtmlContent.includes('🍽️ Pesanan F&B Berjalan:') &&
+    ownerHtmlContent.includes('pesanan F&B aktif'),
+    'owner.html wajib memuat label Bahasa Indonesia untuk F&B berjalan di room'
+  );
+  assert(
+    ownerHtmlContent.includes('data-room-status="all"') &&
+    ownerHtmlContent.includes('data-room-status="occupied"') &&
+    ownerHtmlContent.includes('data-room-status="available"'),
+    'Tab Room wajib memiliki filter status ruangan (all, occupied, available, cleaning)'
+  );
+  assert(
+    ownerHtmlContent.includes('let roomStatusFilter = "all";') &&
+    ownerHtmlContent.includes('event.target.closest("[data-room-status]")'),
+    'owner.html wajib mendeklarasikan state roomStatusFilter dan menangani event klik [data-room-status]'
+  );
+  console.log('  ✓ Fitur Kartu Ruangan Berwarna Kasir, Bahasa Indonesia, dan Filter Status Ruangan terverifikasi');
+
+  // 10. Simulasi logika filter transaksi dan filter ruangan
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
     { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },
@@ -226,8 +263,31 @@ function testOwnerTransactionStatusFilter() {
   assert.strictEqual(resSearch.length, 1, 'Pencarian "VIP 2" dalam unpaid harus mengembalikan 1 transaksi');
   assert.strictEqual(resSearch[0].transaction_id, "TRX-002");
 
-  console.log('  ✓ Logika filtering (paid, unpaid, search) berjalan 100% akurat');
-  console.log('✅ SELURUH PENGUJIAN FILTER STATUS TRANSAKSI OWNER LULUS!\n');
+  // Simulasi logika filter ruangan
+  const mockRooms = [
+    { room_id: "R1", room_name: "STANDAR 1", status: "cleaning" },
+    { room_id: "R2", room_name: "VIP 2", status: "occupied" },
+    { room_id: "R3", room_name: "VIP 6", status: "available" },
+    { room_id: "R4", room_name: "VIP 7", status: "available" },
+    { room_id: "R5", room_name: "VIP 8", status: "available" }
+  ];
+
+  function filterRooms(rooms, statusFilter) {
+    return rooms.filter(r => {
+      if (statusFilter === "occupied") return r.status === "occupied";
+      if (statusFilter === "available") return r.status === "available" || !r.status;
+      if (statusFilter === "cleaning") return r.status === "cleaning";
+      return true;
+    });
+  }
+
+  assert.strictEqual(filterRooms(mockRooms, "all").length, 5, 'Semua ruangan harus ada 5');
+  assert.strictEqual(filterRooms(mockRooms, "occupied").length, 1, 'Ruangan occupied harus ada 1');
+  assert.strictEqual(filterRooms(mockRooms, "available").length, 3, 'Ruangan available harus ada 3');
+  assert.strictEqual(filterRooms(mockRooms, "cleaning").length, 1, 'Ruangan cleaning harus ada 1');
+
+  console.log('  ✓ Logika filtering ruangan (all, occupied, available, cleaning) berjalan 100% akurat');
+  console.log('✅ SELURUH PENGUJIAN FILTER STATUS TRANSAKSI & RUANGAN OWNER LULUS!\n');
 }
 
 testOwnerTransactionStatusFilter();
