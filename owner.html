@@ -450,6 +450,114 @@
       color: #fff7df;
     }
 
+    .trx-filter-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .trx-filter-btn {
+      border: 1px solid rgba(242, 196, 91, 0.3);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 14px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .trx-filter-btn:hover {
+      background: rgba(242, 196, 91, 0.18);
+      border-color: var(--gold);
+    }
+
+    .trx-filter-btn.active {
+      background: var(--gold);
+      color: #1f1408;
+      border-color: var(--gold);
+      font-weight: 800;
+    }
+
+    .trx-filter-btn.active .trx-count-pill {
+      background: rgba(0, 0, 0, 0.22);
+      color: #1f1408;
+    }
+
+    .trx-count-pill {
+      font-size: 0.74rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      font-weight: 800;
+    }
+
+    .trx-filter-btn.unpaid-pill {
+      border-color: rgba(224, 112, 16, 0.45);
+      color: #ffaa5a;
+    }
+
+    .trx-filter-btn.unpaid-pill:hover {
+      background: rgba(224, 112, 16, 0.2);
+      border-color: #ff9138;
+    }
+
+    .trx-filter-btn.unpaid-pill.active {
+      background: #e07010;
+      color: #ffffff;
+      border-color: #ff9138;
+      box-shadow: 0 0 12px rgba(224, 112, 16, 0.4);
+    }
+
+    .trx-filter-btn.unpaid-pill.active .trx-count-pill {
+      background: rgba(0, 0, 0, 0.3);
+      color: #ffffff;
+    }
+
+    .badge-paid {
+      color: var(--green);
+      background: rgba(82, 196, 26, 0.12);
+      border-color: rgba(82, 196, 26, 0.45);
+    }
+
+    .badge-unpaid {
+      color: #ff9138;
+      background: rgba(224, 112, 16, 0.18);
+      border-color: rgba(224, 112, 16, 0.6);
+      font-weight: 900;
+    }
+
+    .badge-cancelled {
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.05);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .accounting-summary-unpaid-alert {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(224, 112, 16, 0.18);
+      border: 1px solid rgba(224, 112, 16, 0.4);
+      color: #ffaa5a;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .accounting-summary-unpaid-alert:hover {
+      background: rgba(224, 112, 16, 0.28);
+      border-color: #ff9138;
+    }
+
     .stock-qty-val {
       font-weight: 800;
       font-size: 1.05rem;
@@ -1049,6 +1157,8 @@
 
     let activeTab = new URLSearchParams(window.location.search).get("tab") || "overview";
     let currentSnapshot = null;
+    let transactionStatusFilter = new URLSearchParams(window.location.search).get("status") || "all";
+    let transactionSearchKeyword = "";
     let inventoryCategoryFilter = "all";
     let inventoryStatusFilter = "all";
     let inventorySearchKeyword = "";
@@ -1134,6 +1244,11 @@
       } else {
         params.delete("start_date");
         params.delete("end_date");
+      }
+      if (activeTab === "transactions" && transactionStatusFilter && transactionStatusFilter !== "all") {
+        params.set("status", transactionStatusFilter);
+      } else {
+        params.delete("status");
       }
       window.history.replaceState({}, "", `${window.location.pathname}?${params.toString()}`);
     }
@@ -1805,35 +1920,123 @@
       const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
       const summary = snapshot.summary || {};
 
-      const totalGross = Number(summary.total_revenue_all !== undefined
-        ? summary.total_revenue_all
-        : transactions.reduce((sum, t) => sum + Number(t.grand_total || 0), 0)
-      );
-      const totalSalesComm = Number(summary.total_sales_commission !== undefined
-        ? summary.total_sales_commission
-        : transactions.reduce((sum, t) => sum + Number(t.sales_commission_amount || t.sales_commission?.commission_amount || 0), 0)
-      );
-      const totalDisc = Number(summary.total_discounts !== undefined
-        ? summary.total_discounts
-        : transactions.reduce((sum, t) => sum + Number(t.promo_discount || 0) + Number(t.manual_discount || 0), 0)
-      );
-      const totalNet = Math.max(0, totalGross - totalSalesComm);
+      const countAll = transactions.length;
+      const countPaid = transactions.filter(t => String(t.payment_status || "").toLowerCase() === "paid").length;
+      const countUnpaid = transactions.filter(t => String(t.payment_status || "").toLowerCase() === "unpaid").length;
+      const countCancelled = transactions.filter(t => String(t.payment_status || "").toLowerCase() === "cancelled").length;
+
+      const totalUnpaidGrandTotal = transactions
+        .filter(t => String(t.payment_status || "").toLowerCase() === "unpaid")
+        .reduce((sum, t) => sum + Number(t.grand_total || 0), 0);
+
+      // Saring transaksi berdasarkan filter status pembayaran dan kata kunci pencarian
+      const filteredTransactions = transactions.filter(trx => {
+        const status = String(trx.payment_status || "").toLowerCase();
+        if (transactionStatusFilter === "paid" && status !== "paid") return false;
+        if (transactionStatusFilter === "unpaid" && status !== "unpaid") return false;
+        if (transactionStatusFilter === "cancelled" && status !== "cancelled") return false;
+
+        if (transactionSearchKeyword.trim()) {
+          const q = transactionSearchKeyword.trim().toLowerCase();
+          const matchId = String(trx.transaction_id || "").toLowerCase().includes(q);
+          const matchRoom = String(trx.room_name || trx.room_id || "").toLowerCase().includes(q);
+          const matchMethod = String(trx.payment_method || "").toLowerCase().includes(q);
+          const matchCashier = String(trx.cashier_name || "").toLowerCase().includes(q);
+          const matchPackage = String(trx.package_name || "").toLowerCase().includes(q);
+          if (!matchId && !matchRoom && !matchMethod && !matchCashier && !matchPackage) return false;
+        }
+
+        return true;
+      });
+
+      // Hitung ringkasan akuntansi berdasarkan transaksi yang difilter
+      const filteredGross = filteredTransactions.reduce((sum, t) => sum + Number(t.grand_total || 0), 0);
+      const filteredSalesComm = filteredTransactions.reduce((sum, t) => sum + Number(t.sales_commission_amount || t.sales_commission?.commission_amount || 0), 0);
+      const filteredDisc = filteredTransactions.reduce((sum, t) => sum + Number(t.promo_discount || 0) + Number(t.manual_discount || 0), 0);
+      const filteredNet = Math.max(0, filteredGross - filteredSalesComm);
+
+      let summaryBarHtml = '';
+      if (transactionStatusFilter === "unpaid") {
+        summaryBarHtml = `
+          <div class="accounting-summary-bar" style="border-color: rgba(224, 112, 16, 0.45); background: rgba(224, 112, 16, 0.08);">
+            <div class="item"><span class="label">⚠️ Total Belum Lunas:</span> <span class="val text-amber">${formatCurrency(filteredGross)}</span></div>
+            <span class="divider">·</span>
+            <div class="item"><span class="label">📋 Tagihan Gantung:</span> <span class="val text-amber">${formatNumber(filteredTransactions.length)} transaksi</span></div>
+            ${filteredDisc > 0 ? `
+            <span class="divider">·</span>
+            <div class="item"><span class="label">✂️ Diskon Terkait:</span> <span class="val text-red">-${formatCurrency(filteredDisc)}</span></div>
+            ` : ''}
+          </div>
+        `;
+      } else if (transactionStatusFilter === "paid") {
+        summaryBarHtml = `
+          <div class="accounting-summary-bar">
+            <div class="item"><span class="label">💰 Total Bill Lunas:</span> <span class="val">${formatCurrency(filteredGross)}</span></div>
+            <span class="divider">·</span>
+            <div class="item"><span class="label">🏷️ Komisi Sales:</span> <span class="val text-amber">-${formatCurrency(filteredSalesComm)}</span></div>
+            ${filteredDisc > 0 ? `
+            <span class="divider">·</span>
+            <div class="item"><span class="label">✂️ Diskon:</span> <span class="val text-red">-${formatCurrency(filteredDisc)}</span></div>
+            ` : ''}
+            <span class="divider">·</span>
+            <div class="item"><span class="label">✨ Net Omzet Lunas:</span> <span class="val text-green">${formatCurrency(filteredNet)}</span></div>
+          </div>
+        `;
+      } else {
+        summaryBarHtml = `
+          <div class="accounting-summary-bar">
+            <div class="item"><span class="label">💰 Total Bill:</span> <span class="val">${formatCurrency(filteredGross)}</span></div>
+            <span class="divider">·</span>
+            <div class="item"><span class="label">🏷️ Komisi Sales:</span> <span class="val text-amber">-${formatCurrency(filteredSalesComm)}</span></div>
+            ${filteredDisc > 0 ? `
+            <span class="divider">·</span>
+            <div class="item"><span class="label">✂️ Diskon:</span> <span class="val text-red">-${formatCurrency(filteredDisc)}</span></div>
+            ` : ''}
+            <span class="divider">·</span>
+            <div class="item"><span class="label">✨ Net Omzet:</span> <span class="val text-green">${formatCurrency(filteredNet)}</span></div>
+            ${countUnpaid > 0 ? `
+            <span class="divider">·</span>
+            <div class="accounting-summary-unpaid-alert" data-transaction-status="unpaid" title="Klik untuk langsung menyaring ${countUnpaid} transaksi belum lunas">
+              ⚠️ ${countUnpaid} Belum Bayar (${formatCurrency(totalUnpaidGrandTotal)})
+            </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      let emptyMessage = "Belum ada transaksi pada periode ini.";
+      if (transactionStatusFilter === "unpaid") {
+        emptyMessage = "Tidak ada transaksi yang belum dibayar pada periode ini. Semua tagihan telah lunas.";
+      } else if (transactionStatusFilter === "paid") {
+        emptyMessage = "Tidak ada transaksi berstatus lunas pada periode ini.";
+      } else if (transactionSearchKeyword.trim()) {
+        emptyMessage = `Tidak ada transaksi yang cocok dengan pencarian "${safe(transactionSearchKeyword)}".`;
+      }
 
       return `
         ${renderMetrics(snapshot)}
         <section class="panel">
           <h2>Transaksi Periode Ini</h2>
-          <div class="accounting-summary-bar">
-            <div class="item"><span class="label">💰 Total Bill:</span> <span class="val">${formatCurrency(totalGross)}</span></div>
-            <span class="divider">·</span>
-            <div class="item"><span class="label">🏷️ Komisi Sales:</span> <span class="val text-amber">-${formatCurrency(totalSalesComm)}</span></div>
-            ${totalDisc > 0 ? `
-            <span class="divider">·</span>
-            <div class="item"><span class="label">✂️ Diskon:</span> <span class="val text-red">-${formatCurrency(totalDisc)}</span></div>
-            ` : ''}
-            <span class="divider">·</span>
-            <div class="item"><span class="label">✨ Net Omzet:</span> <span class="val text-green">${formatCurrency(totalNet)}</span></div>
+          <div class="filter-bar" style="margin-top: 14px; margin-bottom: 16px;">
+            <div class="trx-filter-pills" role="tablist" aria-label="Filter Status Pembayaran">
+              <button type="button" class="trx-filter-btn ${transactionStatusFilter === 'all' ? 'active' : ''}" data-transaction-status="all">
+                Semua <span class="trx-count-pill">${countAll}</span>
+              </button>
+              <button type="button" class="trx-filter-btn ${transactionStatusFilter === 'paid' ? 'active' : ''}" data-transaction-status="paid">
+                ✅ Lunas <span class="trx-count-pill">${countPaid}</span>
+              </button>
+              <button type="button" class="trx-filter-btn unpaid-pill ${transactionStatusFilter === 'unpaid' ? 'active' : ''}" data-transaction-status="unpaid">
+                ⚠️ Belum Bayar <span class="trx-count-pill">${countUnpaid}</span>
+              </button>
+              ${countCancelled > 0 ? `
+              <button type="button" class="trx-filter-btn ${transactionStatusFilter === 'cancelled' ? 'active' : ''}" data-transaction-status="cancelled">
+                ✕ Dibatalkan <span class="trx-count-pill">${countCancelled}</span>
+              </button>
+              ` : ''}
+            </div>
+            <input type="search" class="search-input" id="transactionSearch" placeholder="🔍 Cari ID, Room, Paket..." value="${safe(transactionSearchKeyword)}">
           </div>
+          ${summaryBarHtml}
           ${table(
             [
               { label: "ID / Room" },
@@ -1846,7 +2049,7 @@
               { label: "Komisi (5%)", right: true },
               { label: "Net Omzet", right: true },
             ],
-            transactions.map(trx => {
+            filteredTransactions.map(trx => {
               const comm = trx.sales_commission || null;
               const commAmount = Number(trx.sales_commission_amount !== undefined
                 ? trx.sales_commission_amount
@@ -1862,6 +2065,16 @@
                 : Math.max(0, grandTotal - commAmount)
               );
 
+              const rawStatus = String(trx.payment_status || "").toLowerCase();
+              let statusBadge = `<span class="badge">${safe(trx.payment_status || "-")}</span>`;
+              if (rawStatus === "paid") {
+                statusBadge = `<span class="badge badge-paid">✓ LUNAS</span>`;
+              } else if (rawStatus === "unpaid") {
+                statusBadge = `<span class="badge badge-unpaid">⚠ BELUM BAYAR</span>`;
+              } else if (rawStatus === "cancelled") {
+                statusBadge = `<span class="badge badge-cancelled">✕ BATAL</span>`;
+              }
+
               return `
                 <tr>
                   <td>
@@ -1876,7 +2089,7 @@
                     ${manualDisc > 0 ? `<div class="deduction-badge discount">✂️ Diskon Kasir: -${formatCurrency(manualDisc)}${trx.manual_discount_reason ? ` (${safe(trx.manual_discount_reason)})` : ''}</div>` : ""}
                     ${commAmount > 0 ? `<div class="deduction-badge">👤 Sales: ${safe(commRecipient || 'Marketing')} (${commPercent}%)</div>` : ""}
                   </td>
-                  <td>${safe(trx.payment_status || "-")}</td>
+                  <td>${statusBadge}</td>
                   <td>${safe(trx.payment_method || "-")}</td>
                   <td class="right">${formatCurrency(trx.room_total)}</td>
                   <td class="right">${formatCurrency(trx.fnb_total)}</td>
@@ -1894,7 +2107,7 @@
                 </tr>
               `;
             }),
-            "Belum ada transaksi pada periode ini."
+            emptyMessage
           )}
         </section>
       `;
@@ -2390,7 +2603,15 @@
     }
 
     document.getElementById("content").addEventListener("input", (event) => {
-      if (event.target && event.target.id === "inventorySearch") {
+      if (event.target && event.target.id === "transactionSearch") {
+        transactionSearchKeyword = event.target.value;
+        renderContent();
+        const searchBox = document.getElementById("transactionSearch");
+        if (searchBox) {
+          searchBox.focus();
+          searchBox.setSelectionRange(searchBox.value.length, searchBox.value.length);
+        }
+      } else if (event.target && event.target.id === "inventorySearch") {
         inventorySearchKeyword = event.target.value;
         renderContent();
         const searchBox = document.getElementById("inventorySearch");
@@ -2410,6 +2631,14 @@
     });
 
     document.getElementById("content").addEventListener("click", (event) => {
+      const statusBtn = event.target.closest("[data-transaction-status]");
+      if (statusBtn) {
+        transactionStatusFilter = statusBtn.dataset.transactionStatus;
+        setUrlState();
+        renderContent();
+        return;
+      }
+
       const chartBtn = event.target.closest("[data-analytics-chart]");
       if (chartBtn) {
         analyticsChartMode = chartBtn.dataset.analyticsChart;

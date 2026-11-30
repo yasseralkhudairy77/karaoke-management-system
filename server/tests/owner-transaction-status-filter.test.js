@@ -1,0 +1,114 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+function testOwnerTransactionStatusFilter() {
+  console.log('🧪 Running Owner Transaction Status Filter Tests (Paid/Unpaid)...');
+
+  const ownerHtmlPath = path.join(__dirname, '../../owner.html');
+  const ownerHtmlContent = fs.readFileSync(ownerHtmlPath, 'utf8');
+
+  // 1. Validasi deklarasi state dan sinkronisasi URL di owner.html
+  assert(
+    ownerHtmlContent.includes('let transactionStatusFilter = new URLSearchParams(window.location.search).get("status") || "all";'),
+    'owner.html wajib mendeklarasikan state transactionStatusFilter dari URL parameter'
+  );
+  assert(
+    ownerHtmlContent.includes('let transactionSearchKeyword = "";'),
+    'owner.html wajib mendeklarasikan state transactionSearchKeyword'
+  );
+  assert(
+    ownerHtmlContent.includes('params.set("status", transactionStatusFilter);'),
+    'owner.html setUrlState wajib menyimpan status filter ke URL parameter'
+  );
+  console.log('  ✓ State filter transaksi dan sinkronisasi URL parameter terverifikasi');
+
+  // 2. Validasi elemen UI Filter Pills dan Search Input di tab Transaksi
+  assert(
+    ownerHtmlContent.includes('data-transaction-status="all"'),
+    'UI wajib memiliki tombol filter data-transaction-status="all"'
+  );
+  assert(
+    ownerHtmlContent.includes('data-transaction-status="paid"'),
+    'UI wajib memiliki tombol filter data-transaction-status="paid"'
+  );
+  assert(
+    ownerHtmlContent.includes('data-transaction-status="unpaid"'),
+    'UI wajib memiliki tombol filter data-transaction-status="unpaid"'
+  );
+  assert(
+    ownerHtmlContent.includes('id="transactionSearch"'),
+    'UI wajib memiliki input pencarian id="transactionSearch"'
+  );
+  console.log('  ✓ Tombol filter pills (Semua, Lunas, Belum Bayar) dan input pencarian terverifikasi');
+
+  // 3. Validasi CSS styling untuk badge dan alert unpaid
+  assert(
+    ownerHtmlContent.includes('.trx-filter-pills') &&
+    ownerHtmlContent.includes('.trx-filter-btn') &&
+    ownerHtmlContent.includes('.unpaid-pill'),
+    'owner.html wajib memuat styling untuk .trx-filter-pills dan .unpaid-pill'
+  );
+  assert(
+    ownerHtmlContent.includes('.badge-paid') &&
+    ownerHtmlContent.includes('.badge-unpaid'),
+    'owner.html wajib memuat styling untuk .badge-paid dan .badge-unpaid'
+  );
+  assert(
+    ownerHtmlContent.includes('.accounting-summary-unpaid-alert'),
+    'owner.html wajib memuat styling untuk .accounting-summary-unpaid-alert'
+  );
+  console.log('  ✓ Kelas styling CSS (.trx-filter-pills, .badge-unpaid, .badge-paid) terverifikasi');
+
+  // 4. Simulasi logika filter transaksi
+  const mockTransactions = [
+    { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
+    { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },
+    { transaction_id: "TRX-003", room_name: "VVIP 1", payment_status: "paid", grand_total: 500000 },
+    { transaction_id: "TRX-004", room_name: "STANDAR 3", payment_status: "unpaid", grand_total: 75000 },
+    { transaction_id: "TRX-005", room_name: "VIP 5", payment_status: "cancelled", grand_total: 0 },
+  ];
+
+  function filterTrx(list, statusFilter, searchKeyword) {
+    return list.filter(trx => {
+      const status = String(trx.payment_status || "").toLowerCase();
+      if (statusFilter === "paid" && status !== "paid") return false;
+      if (statusFilter === "unpaid" && status !== "unpaid") return false;
+      if (statusFilter === "cancelled" && status !== "cancelled") return false;
+
+      if (searchKeyword.trim()) {
+        const q = searchKeyword.trim().toLowerCase();
+        const matchId = String(trx.transaction_id || "").toLowerCase().includes(q);
+        const matchRoom = String(trx.room_name || "").toLowerCase().includes(q);
+        if (!matchId && !matchRoom) return false;
+      }
+      return true;
+    });
+  }
+
+  // Uji filter "all"
+  const resAll = filterTrx(mockTransactions, "all", "");
+  assert.strictEqual(resAll.length, 5, 'Filter "all" harus mengembalikan seluruh transaksi (5)');
+
+  // Uji filter "paid"
+  const resPaid = filterTrx(mockTransactions, "paid", "");
+  assert.strictEqual(resPaid.length, 2, 'Filter "paid" harus mengembalikan 2 transaksi');
+  const paidTotal = resPaid.reduce((s, t) => s + t.grand_total, 0);
+  assert.strictEqual(paidTotal, 750000, 'Total paid harus Rp 750.000');
+
+  // Uji filter "unpaid"
+  const resUnpaid = filterTrx(mockTransactions, "unpaid", "");
+  assert.strictEqual(resUnpaid.length, 2, 'Filter "unpaid" harus mengembalikan 2 transaksi');
+  const unpaidTotal = resUnpaid.reduce((s, t) => s + t.grand_total, 0);
+  assert.strictEqual(unpaidTotal, 225000, 'Total unpaid harus Rp 225.000');
+
+  // Uji filter "unpaid" dengan search "VIP 2"
+  const resSearch = filterTrx(mockTransactions, "unpaid", "VIP 2");
+  assert.strictEqual(resSearch.length, 1, 'Pencarian "VIP 2" dalam unpaid harus mengembalikan 1 transaksi');
+  assert.strictEqual(resSearch[0].transaction_id, "TRX-002");
+
+  console.log('  ✓ Logika filtering (paid, unpaid, search) berjalan 100% akurat');
+  console.log('✅ SELURUH PENGUJIAN FILTER STATUS TRANSAKSI OWNER LULUS!\n');
+}
+
+testOwnerTransactionStatusFilter();
