@@ -1,0 +1,16 @@
+.git
+.github
+.netlify
+.agents
+.superpowers
+node_modules
+server/node_modules
+middleware/node_modules
+server/mirror
+backups
+docs
+exports
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
