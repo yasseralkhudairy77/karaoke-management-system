@@ -99,7 +99,26 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Modal rincian transaksi (Opsi A), rincian F&B terstruktur, tanggal operasional dengan hari, dan aksesibilitas terverifikasi');
 
-  // 5. Simulasi logika filter transaksi
+  // 5. Validasi Fitur Quick Jump dari Ringkasan Finansial Overview ke Transaksi Belum Bayar
+  assert(
+    ownerHtmlContent.includes('.overview-unpaid-row') &&
+    ownerHtmlContent.includes('.overview-unpaid-cell') &&
+    ownerHtmlContent.includes('.unpaid-jump-badge'),
+    'owner.html wajib memuat styling untuk baris interaktif .overview-unpaid-row dan badge .unpaid-jump-badge'
+  );
+  assert(
+    ownerHtmlContent.includes('data-go-to-tab="transactions"') &&
+    ownerHtmlContent.includes('data-filter-status="unpaid"'),
+    'Baris Belum Dibayar pada Overview wajib memiliki atribut data-go-to-tab="transactions" dan data-filter-status="unpaid"'
+  );
+  assert(
+    ownerHtmlContent.includes('Lihat Transaksi') &&
+    ownerHtmlContent.includes('event.target.closest("[data-go-to-tab]")'),
+    'UI wajib memiliki label Lihat Transaksi dan penanganan event klik/keydown [data-go-to-tab]'
+  );
+  console.log('  ✓ Fitur Quick Jump dari baris Belum Dibayar di Overview ke tab Transaksi (status=unpaid) terverifikasi');
+
+  // 6. Simulasi logika filter transaksi
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
     { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },

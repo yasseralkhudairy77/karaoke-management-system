@@ -558,6 +558,49 @@
       border-color: #ff9138;
     }
 
+    .overview-unpaid-row {
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .overview-unpaid-row:hover {
+      background: rgba(224, 112, 16, 0.14) !important;
+    }
+
+    .overview-unpaid-row:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .overview-unpaid-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .unpaid-jump-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(224, 112, 16, 0.18);
+      border: 1px solid rgba(224, 112, 16, 0.45);
+      color: #ffaa5b;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .overview-unpaid-row:hover .unpaid-jump-badge {
+      background: #e07010;
+      color: #ffffff;
+      border-color: #e07010;
+      box-shadow: 0 0 8px rgba(224, 112, 16, 0.4);
+    }
+
     .trx-clickable-row {
       cursor: pointer;
       transition: background-color 0.15s ease;
@@ -1789,6 +1832,25 @@
         ? summary.net_paid_revenue
         : Math.max(0, paidRev - totalSalesComm)
       );
+      const unpaidRev = Number(summary.unpaid_revenue || 0);
+      const unpaidCount = transactions.filter(t => {
+        const s = String(t.payment_status || t.status || '').toLowerCase();
+        return s === 'unpaid' || s === 'pending' || s === 'belum lunas' || s === 'belum bayar' || s === 'open';
+      }).length;
+
+      const unpaidRowHtml = unpaidRev > 0
+        ? `<tr class="overview-unpaid-row" data-go-to-tab="transactions" data-filter-status="unpaid" tabindex="0" role="button" aria-label="Lihat ${unpaidCount || ''} transaksi belum dibayar" title="Klik untuk membuka Transaksi Belum Bayar (${formatCurrency(unpaidRev)})">
+            <td>
+              <div class="overview-unpaid-cell">
+                <span>Belum Dibayar</span>
+                <span class="unpaid-jump-badge" aria-hidden="true">Lihat Transaksi &rsaquo;</span>
+              </div>
+            </td>
+            <td class="right">
+              <strong class="text-amber">${formatCurrency(unpaidRev)}</strong>
+            </td>
+          </tr>`
+        : `<tr><td>Belum Dibayar</td><td class="right">${formatCurrency(unpaidRev)}</td></tr>`;
 
       return `
         ${renderMetrics(snapshot)}
@@ -1798,16 +1860,16 @@
             ${table(
               [{ label: "Komponen Finansial" }, { label: "Nilai", right: true }],
               [
-                ["Omzet Lunas (Gross)", formatCurrency(paidRev)],
-                ["Potongan Komisi Sales (5%)", `<span class="${totalSalesComm > 0 ? 'text-amber' : ''}">-${formatCurrency(totalSalesComm)}</span>`],
-                ["Omzet Bersih Diterima (Net)", `<strong class="text-green">${formatCurrency(netPaidRev)}</strong>`],
-                ["Cash", formatCurrency(summary.cash_revenue)],
-                ["Transfer/QRIS", formatCurrency(summary.transfer_revenue)],
-                ["Belum Dibayar", formatCurrency(summary.unpaid_revenue)],
-                ["Room Terisi", formatNumber(summary.occupied_rooms)],
-                ["Room Cleaning", formatNumber(summary.cleaning_rooms)],
-                ["Open F&B", formatCurrency(summary.open_fnb_revenue)],
-              ].map(row => `<tr><td>${safe(row[0])}</td><td class="right">${row[1]}</td></tr>`),
+                `<tr><td>Omzet Lunas (Gross)</td><td class="right">${formatCurrency(paidRev)}</td></tr>`,
+                `<tr><td>Potongan Komisi Sales (5%)</td><td class="right"><span class="${totalSalesComm > 0 ? 'text-amber' : ''}">-${formatCurrency(totalSalesComm)}</span></td></tr>`,
+                `<tr><td>Omzet Bersih Diterima (Net)</td><td class="right"><strong class="text-green">${formatCurrency(netPaidRev)}</strong></td></tr>`,
+                `<tr><td>Cash</td><td class="right">${formatCurrency(summary.cash_revenue)}</td></tr>`,
+                `<tr><td>Transfer/QRIS</td><td class="right">${formatCurrency(summary.transfer_revenue)}</td></tr>`,
+                unpaidRowHtml,
+                `<tr><td>Room Terisi</td><td class="right">${formatNumber(summary.occupied_rooms)}</td></tr>`,
+                `<tr><td>Room Cleaning</td><td class="right">${formatNumber(summary.cleaning_rooms)}</td></tr>`,
+                `<tr><td>Open F&B</td><td class="right">${formatCurrency(summary.open_fnb_revenue)}</td></tr>`,
+              ],
               "Belum ada ringkasan."
             )}
           </div>
@@ -3367,6 +3429,18 @@
     });
 
     document.getElementById("content").addEventListener("click", (event) => {
+      const jumpBtn = event.target.closest("[data-go-to-tab]");
+      if (jumpBtn) {
+        activeTab = jumpBtn.dataset.goToTab;
+        if (jumpBtn.dataset.filterStatus) {
+          transactionStatusFilter = jumpBtn.dataset.filterStatus;
+        }
+        setUrlState();
+        renderTabs();
+        renderContent();
+        return;
+      }
+
       const statusBtn = event.target.closest("[data-transaction-status]");
       if (statusBtn) {
         transactionStatusFilter = statusBtn.dataset.transactionStatus;
@@ -3390,6 +3464,19 @@
 
     document.getElementById("content").addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
+        const jumpBtn = event.target.closest("[data-go-to-tab]");
+        if (jumpBtn) {
+          event.preventDefault();
+          activeTab = jumpBtn.dataset.goToTab;
+          if (jumpBtn.dataset.filterStatus) {
+            transactionStatusFilter = jumpBtn.dataset.filterStatus;
+          }
+          setUrlState();
+          renderTabs();
+          renderContent();
+          return;
+        }
+
         const trxRow = event.target.closest("[data-trx-id]");
         if (trxRow) {
           event.preventDefault();
