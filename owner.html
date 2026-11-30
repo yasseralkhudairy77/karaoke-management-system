@@ -255,15 +255,21 @@
 
     .metrics {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
       margin: 16px 0;
+    }
+
+    @media (min-width: 1680px) {
+      .metrics {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 12px;
+      }
     }
 
     .metric {
       padding: 14px 16px;
       min-width: 0;
-      overflow: hidden;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -281,21 +287,21 @@
       letter-spacing: 0.03em;
       text-transform: uppercase;
       margin: 0 0 8px;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      line-height: 1.25;
+      word-break: break-word;
     }
 
     .metric-value {
-      font-size: clamp(1.1rem, 1.35vw, 1.55rem);
+      font-size: clamp(1.15rem, 1.45vw, 1.6rem);
       font-weight: 800;
-      letter-spacing: -0.025em;
-      line-height: 1.15;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
       margin: 0;
       white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
       font-variant-numeric: tabular-nums;
+      /* Pastikan nominal angka selalu tampil utuh tanpa pemotongan titik-titik (...) */
+      text-overflow: clip;
+      overflow: visible;
     }
 
     .metric-note {
@@ -1833,13 +1839,13 @@
     @media (max-width: 1280px) {
       .metrics {
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 10px;
+        gap: 12px;
       }
       .metric {
-        padding: 12px 14px;
+        padding: 13px 14px;
       }
       .metric-value {
-        font-size: clamp(1.05rem, 1.3vw, 1.4rem);
+        font-size: clamp(1.1rem, 1.35vw, 1.45rem);
       }
     }
 
@@ -1849,12 +1855,37 @@
       .status-card { text-align: left; }
       .two-col { grid-template-columns: 1fr; }
       .rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metrics {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
     }
 
     @media (max-width: 640px) {
-      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .metric { padding: 12px 10px; }
-      .metric-value { font-size: 1.05rem; }
+      .metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin: 12px 0;
+      }
+      .metric {
+        padding: 11px 9px;
+        border-radius: 14px;
+      }
+      .metric-label {
+        font-size: 0.7rem;
+        margin-bottom: 5px;
+        letter-spacing: 0.02em;
+      }
+      .metric-value {
+        font-size: clamp(0.92rem, 3.8vw, 1.15rem);
+        letter-spacing: -0.035em;
+        line-height: 1.18;
+      }
+      .metric-note {
+        font-size: 0.68rem;
+        margin-top: 5px;
+        line-height: 1.25;
+      }
     }
 
     @media (max-width: 560px) {
@@ -1864,7 +1895,16 @@
     }
 
     @media (max-width: 380px) {
-      .metrics { grid-template-columns: 1fr; }
+      .metrics {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .metric {
+        padding: 12px 14px;
+      }
+      .metric-value {
+        font-size: 1.25rem;
+      }
     }
   </style>
 </head>

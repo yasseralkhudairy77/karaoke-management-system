@@ -153,7 +153,12 @@ function testOwnerTransactionStatusFilter() {
     ownerHtmlContent.includes('data-go-to-tab="lc"'),
     'Kartu Omzet F&B dan Omzet LC wajib memiliki Quick Jump ke tab masing-masing'
   );
-  console.log('  ✓ Fitur 3 Pilar Omzet (Room, F&B, LC) dan Quick Jump terverifikasi');
+  assert(
+    ownerHtmlContent.includes('text-overflow: clip;') &&
+    ownerHtmlContent.includes('repeat(3, minmax(0, 1fr))'),
+    'Kartu metrik wajib memakai grid 3 kolom lapang dan text-overflow: clip agar angka nominal tidak terpotong titik-titik (...)'
+  );
+  console.log('  ✓ Fitur 3 Pilar Omzet (Room, F&B, LC), Quick Jump, dan Pencegahan Titik-Titik Ellipsis Angka terverifikasi');
 
   // 8. Validasi Fitur Grafik Tren Ringkas di Overview (Harian / Mingguan / Bulanan)
   assert(
