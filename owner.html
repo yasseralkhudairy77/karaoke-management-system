@@ -601,6 +601,65 @@
       box-shadow: 0 0 8px rgba(224, 112, 16, 0.4);
     }
 
+    .overview-paid-row {
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .overview-paid-row:hover {
+      background: rgba(46, 204, 113, 0.12) !important;
+    }
+
+    .overview-paid-row:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
+    }
+
+    .overview-paid-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .paid-jump-badge {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(46, 204, 113, 0.16);
+      border: 1px solid rgba(46, 204, 113, 0.4);
+      color: #5ce69a;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .overview-paid-row:hover .paid-jump-badge {
+      background: #27ae60;
+      color: #ffffff;
+      border-color: #27ae60;
+      box-shadow: 0 0 8px rgba(46, 204, 113, 0.4);
+    }
+
+    .metric-clickable {
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .metric-clickable:hover {
+      border-color: var(--gold);
+      transform: translateY(-2px);
+      box-shadow: 0 4px 14px rgba(242, 196, 91, 0.15);
+    }
+
+    .metric-clickable:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: -2px;
+    }
+
     .trx-clickable-row {
       cursor: pointer;
       transition: background-color 0.15s ease;
@@ -1761,10 +1820,10 @@
       `).join("");
     }
 
-    function metric(label, value, note = "") {
+    function metric(label, value, note = "", extraAttrs = "") {
       const rawValue = String(value).replace(/<[^>]*>/g, "").trim();
       return `
-        <article class="metric">
+        <article class="metric ${extraAttrs ? 'metric-clickable' : ''}" ${extraAttrs}>
           <p class="metric-label" title="${safe(label)}">${safe(label)}</p>
           <p class="metric-value" title="${safe(rawValue)}">${value}</p>
           ${note ? `<p class="metric-note" title="${safe(note)}">${safe(note)}</p>` : ""}
@@ -1805,10 +1864,17 @@
       );
 
       const commDisplay = totalSalesComm > 0 ? `-${formatCurrency(totalSalesComm)}` : formatCurrency(0);
+      const paidTrxCount = Number(summary.paid_transactions || transactions.filter(t => t.payment_status === 'paid').length || 0);
+      const paidMetricAttrs = paidRev > 0
+        ? `data-go-to-tab="transactions" data-filter-status="paid" tabindex="0" role="button" aria-label="Lihat ${paidTrxCount} transaksi lunas" title="Klik untuk membuka menu Transaksi (${formatCurrency(paidRev)} lunas)"`
+        : '';
+      const paidMetricNote = paidRev > 0
+        ? `${formatNumber(paidTrxCount)} transaksi lunas &rsaquo;`
+        : `${formatNumber(paidTrxCount)} transaksi lunas`;
 
       return `
         <section class="metrics">
-          ${metric("Omzet Lunas (Gross)", formatCurrency(paidRev), `${formatNumber(summary.paid_transactions)} transaksi lunas`)}
+          ${metric("Omzet Lunas (Gross)", formatCurrency(paidRev), paidMetricNote, paidMetricAttrs)}
           ${metric("Komisi Sales (5%)", `<span class="${totalSalesComm > 0 ? 'text-amber' : ''}">${commDisplay}</span>`, `${formatNumber(commTrxCount)} transaksi ada komisi`)}
           ${metric("Omzet Bersih (Net)", `<span class="text-green">${formatCurrency(netPaidRev)}</span>`, "Omzet setelah potongan komisi")}
           ${metric("Omzet F&B", formatCurrency(summary.total_fnb_revenue), `${formatNumber(snapshot.fnb_sold_summary?.total_qty || 0)} item terjual`)}
@@ -1837,6 +1903,21 @@
         const s = String(t.payment_status || t.status || '').toLowerCase();
         return s === 'unpaid' || s === 'pending' || s === 'belum lunas' || s === 'belum bayar' || s === 'open';
       }).length;
+      const paidTrxCount = Number(summary.paid_transactions || transactions.filter(t => t.payment_status === 'paid').length || 0);
+
+      const paidRowHtml = paidRev > 0
+        ? `<tr class="overview-paid-row" data-go-to-tab="transactions" data-filter-status="paid" tabindex="0" role="button" aria-label="Lihat ${paidTrxCount || ''} transaksi lunas" title="Klik untuk membuka Transaksi Lunas (${formatCurrency(paidRev)})">
+            <td>
+              <div class="overview-paid-cell">
+                <span>Omzet Lunas (Gross)</span>
+                <span class="paid-jump-badge" aria-hidden="true">Lihat Transaksi &rsaquo;</span>
+              </div>
+            </td>
+            <td class="right">
+              <strong class="text-green">${formatCurrency(paidRev)}</strong>
+            </td>
+          </tr>`
+        : `<tr><td>Omzet Lunas (Gross)</td><td class="right">${formatCurrency(paidRev)}</td></tr>`;
 
       const unpaidRowHtml = unpaidRev > 0
         ? `<tr class="overview-unpaid-row" data-go-to-tab="transactions" data-filter-status="unpaid" tabindex="0" role="button" aria-label="Lihat ${unpaidCount || ''} transaksi belum dibayar" title="Klik untuk membuka Transaksi Belum Bayar (${formatCurrency(unpaidRev)})">
@@ -1860,7 +1941,7 @@
             ${table(
               [{ label: "Komponen Finansial" }, { label: "Nilai", right: true }],
               [
-                `<tr><td>Omzet Lunas (Gross)</td><td class="right">${formatCurrency(paidRev)}</td></tr>`,
+                paidRowHtml,
                 `<tr><td>Potongan Komisi Sales (5%)</td><td class="right"><span class="${totalSalesComm > 0 ? 'text-amber' : ''}">-${formatCurrency(totalSalesComm)}</span></td></tr>`,
                 `<tr><td>Omzet Bersih Diterima (Net)</td><td class="right"><strong class="text-green">${formatCurrency(netPaidRev)}</strong></td></tr>`,
                 `<tr><td>Cash</td><td class="right">${formatCurrency(summary.cash_revenue)}</td></tr>`,
@@ -1870,6 +1951,8 @@
                 `<tr><td>Room Cleaning</td><td class="right">${formatNumber(summary.cleaning_rooms)}</td></tr>`,
                 `<tr><td>Open F&B</td><td class="right">${formatCurrency(summary.open_fnb_revenue)}</td></tr>`,
               ],
+              "Belum ada ringkasan."
+            )}
               "Belum ada ringkasan."
             )}
           </div>

@@ -118,7 +118,25 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Fitur Quick Jump dari baris Belum Dibayar di Overview ke tab Transaksi (status=unpaid) terverifikasi');
 
-  // 6. Simulasi logika filter transaksi
+  // 6. Validasi Fitur Quick Jump dari Omzet Lunas ke Transaksi Lunas
+  assert(
+    ownerHtmlContent.includes('.overview-paid-row') &&
+    ownerHtmlContent.includes('.overview-paid-cell') &&
+    ownerHtmlContent.includes('.paid-jump-badge'),
+    'owner.html wajib memuat styling untuk baris interaktif .overview-paid-row dan badge .paid-jump-badge'
+  );
+  assert(
+    ownerHtmlContent.includes('data-go-to-tab="transactions"') &&
+    ownerHtmlContent.includes('data-filter-status="paid"'),
+    'Baris dan kartu Omzet Lunas wajib memiliki atribut data-go-to-tab="transactions" dan data-filter-status="paid"'
+  );
+  assert(
+    ownerHtmlContent.includes('.metric-clickable'),
+    'owner.html wajib memuat styling kartu metrik interaktif .metric-clickable'
+  );
+  console.log('  ✓ Fitur Quick Jump dari Omzet Lunas (Gross) di Overview ke tab Transaksi (status=paid) terverifikasi');
+
+  // 7. Simulasi logika filter transaksi
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
     { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },
