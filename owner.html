@@ -2564,15 +2564,15 @@
             </table>
           </div>
           ` : `
-          <div class="modal-fnb-card" style="padding: 12px 14px;">
+          <div class="modal-fnb-card" style="padding: 14px 16px;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
               <div>
-                <strong>Total Tagihan F&B: ${formatCurrency(trx.fnb_total)}</strong>
-                <div class="small muted">${(trx.fnb_order_ids ? String(trx.fnb_order_ids).split(',').filter(Boolean).length : 0)} pesanan F&B tercatat</div>
+                <strong style="color: var(--gold); font-size: 1rem;">Total Tagihan F&B: ${formatCurrency(trx.fnb_total)}</strong>
+                <div class="small muted" style="margin-top: 2px;">${(trx.fnb_order_ids ? String(trx.fnb_order_ids).split(',').filter(Boolean).length : 0)} nota pesanan kasir terkait</div>
               </div>
             </div>
-            <div class="small muted" style="margin-top: 6px; line-height: 1.4;">
-              💡 Rincian menu lengkap (seperti Anggur Merah, Bir, Snack) otomatis dimuat saat data sinkronisasi item diterima.
+            <div class="small muted" style="margin-top: 8px; line-height: 1.45; border-top: 1px dotted rgba(242, 196, 91, 0.15); padding-top: 8px;">
+              ⏳ <em>Daftar rincian menu fisik tersimpan di database PC Kasir lokal. Begitu PC Kasir lokal mengirim pembaruan sinkronisasi, seluruh nama menu asli akan otomatis tersaji di sini.</em>
             </div>
           </div>
           `}
