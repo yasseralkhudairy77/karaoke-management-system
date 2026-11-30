@@ -136,7 +136,26 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Fitur Quick Jump dari Omzet Lunas (Gross) di Overview ke tab Transaksi (status=paid) terverifikasi');
 
-  // 7. Simulasi logika filter transaksi
+  // 7. Validasi Fitur 3 Pilar Omzet (Omzet Room, Omzet F&B, Omzet LC) & Quick Jump
+  assert(
+    ownerHtmlContent.includes('.overview-room-row') &&
+    ownerHtmlContent.includes('.overview-room-cell') &&
+    ownerHtmlContent.includes('.room-jump-badge'),
+    'owner.html wajib memuat styling untuk baris interaktif .overview-room-row dan badge .room-jump-badge'
+  );
+  assert(
+    ownerHtmlContent.includes('Omzet Room') &&
+    ownerHtmlContent.includes('Sewa Room'),
+    'owner.html wajib menampilkan kartu metrik Omzet Room dan baris Sewa Room di Ringkasan Finansial'
+  );
+  assert(
+    ownerHtmlContent.includes('data-go-to-tab="fnb_sold"') &&
+    ownerHtmlContent.includes('data-go-to-tab="lc"'),
+    'Kartu Omzet F&B dan Omzet LC wajib memiliki Quick Jump ke tab masing-masing'
+  );
+  console.log('  ✓ Fitur 3 Pilar Omzet (Room, F&B, LC) dan Quick Jump terverifikasi');
+
+  // 8. Simulasi logika filter transaksi
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
     { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },
