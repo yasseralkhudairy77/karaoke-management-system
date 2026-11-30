@@ -558,6 +558,368 @@
       border-color: #ff9138;
     }
 
+    .trx-clickable-row {
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .trx-clickable-row:hover {
+      background: rgba(242, 196, 91, 0.08) !important;
+    }
+
+    .trx-clickable-row:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: -2px;
+    }
+
+    .trx-id-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .trx-id-code {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .trx-view-btn {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(242, 196, 91, 0.12);
+      border: 1px solid rgba(242, 196, 91, 0.3);
+      color: var(--gold);
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .trx-clickable-row:hover .trx-view-btn {
+      background: var(--gold);
+      color: #18130e;
+    }
+
+    /* Modal Rincian Transaksi */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(8, 6, 4, 0.82);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.2s ease, visibility 0.2s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 600px;
+      max-height: 88vh;
+      max-height: 88dvh;
+      background: #18130e;
+      border: 1px solid rgba(242, 196, 91, 0.35);
+      border-radius: 16px;
+      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: scale(0.96) translateY(10px);
+      transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: scale(1) translateY(0);
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(242, 196, 91, 0.18);
+      background: rgba(35, 27, 19, 0.95);
+    }
+
+    .modal-header-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .modal-title {
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: var(--text);
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    .modal-trx-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      color: var(--gold);
+      letter-spacing: 0.04em;
+    }
+
+    .modal-close-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(242, 196, 91, 0.2);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      font-size: 1.5rem;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .modal-close-btn:hover, .modal-close-btn:focus-visible {
+      background: rgba(251, 113, 133, 0.18);
+      border-color: var(--red);
+      color: #fff;
+    }
+
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .modal-status-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      gap: 12px;
+    }
+
+    .modal-status-banner.unpaid {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+    }
+
+    .modal-status-banner.paid {
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      color: #a7f3d0;
+    }
+
+    .modal-status-banner.cancelled {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--muted);
+    }
+
+    .modal-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 480px) {
+      .modal-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .modal-info-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(242, 196, 91, 0.12);
+      border-radius: 8px;
+      padding: 9px 12px;
+    }
+
+    .modal-info-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .modal-info-val {
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .modal-section-title {
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: var(--gold);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .modal-breakdown-card {
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(242, 196, 91, 0.16);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .modal-breakdown-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .modal-breakdown-row.highlight {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .modal-breakdown-divider {
+      border-top: 1px dashed rgba(242, 196, 91, 0.2);
+      margin: 4px 0;
+    }
+
+    .modal-breakdown-total {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-top: 2px;
+    }
+
+    .modal-breakdown-total .label {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .modal-breakdown-total .val {
+      font-size: 1.28rem;
+      font-weight: 800;
+      color: var(--gold);
+    }
+
+    .modal-alert-box {
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.84rem;
+      line-height: 1.4;
+    }
+
+    .modal-alert-box.correction {
+      background: rgba(251, 113, 133, 0.08);
+      border-left: 3px solid var(--red);
+      color: #fecdd3;
+    }
+
+    .modal-alert-box.package {
+      background: rgba(167, 139, 250, 0.09);
+      border-left: 3px solid var(--purple);
+      color: #ddd6fe;
+    }
+
+    .modal-journey-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 12px;
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid rgba(242, 196, 91, 0.1);
+      border-radius: 8px;
+    }
+
+    .modal-journey-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+
+    .modal-journey-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: rgba(242, 196, 91, 0.2);
+      color: var(--gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-top: 1px solid rgba(242, 196, 91, 0.15);
+      background: rgba(25, 20, 14, 0.95);
+      gap: 12px;
+    }
+
+    .btn-modal-action {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .btn-modal-secondary {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(242, 196, 91, 0.25);
+      color: var(--text);
+    }
+
+    .btn-modal-secondary:hover {
+      background: rgba(242, 196, 91, 0.15);
+      border-color: var(--gold);
+    }
+
+    .btn-modal-primary {
+      background: var(--gold);
+      border: 1px solid var(--gold);
+      color: #18130e;
+      font-weight: 700;
+    }
+
+    .btn-modal-primary:hover {
+      filter: brightness(1.1);
+    }
+
     .stock-qty-val {
       font-weight: 800;
       font-size: 1.05rem;
@@ -1114,6 +1476,26 @@
 
     <section id="content"></section>
   </main>
+
+  <!-- Modal Dialog Rincian Transaksi -->
+  <div id="trxDetailModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="trxModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-header-left">
+          <h3 id="trxModalTitle" class="modal-title">Rincian Transaksi</h3>
+          <span class="modal-trx-id" id="trxModalId">-</span>
+        </div>
+        <button type="button" class="modal-close-btn" id="trxModalCloseBtn" aria-label="Tutup Rincian Transaksi">&times;</button>
+      </div>
+      <div class="modal-body" id="trxModalBody">
+        <!-- Rincian dinamis diisi via openTransactionDetailModal -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-modal-action btn-modal-secondary" id="trxModalCopyBtn">📋 Salin ID</button>
+        <button type="button" class="btn-modal-action btn-modal-primary" id="trxModalFooterCloseBtn">Tutup</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     const API_URL = "/exec?action=getOwnerMirrorSnapshot";
@@ -1916,6 +2298,224 @@
       `;
     }
 
+    function openTransactionDetailModal(trxId) {
+      if (!currentSnapshot || !Array.isArray(currentSnapshot.transactions)) return;
+      const trx = currentSnapshot.transactions.find(t => String(t.transaction_id) === String(trxId));
+      if (!trx) return;
+
+      const modal = document.getElementById("trxDetailModal");
+      const titleEl = document.getElementById("trxModalTitle");
+      const idEl = document.getElementById("trxModalId");
+      const bodyEl = document.getElementById("trxModalBody");
+      if (!modal || !bodyEl) return;
+
+      if (idEl) idEl.textContent = trx.transaction_id || "-";
+
+      const rawStatus = String(trx.payment_status || "").toLowerCase();
+      let statusBanner = '';
+      if (rawStatus === "paid") {
+        statusBanner = `
+          <div class="modal-status-banner paid">
+            <div>
+              <strong>✓ Status: Lunas</strong>
+              <div class="small" style="opacity: 0.85;">Pembayaran telah diverifikasi kasir.</div>
+            </div>
+            <div style="font-size: 1.1rem; font-weight: 800;">${formatCurrency(trx.grand_total)}</div>
+          </div>
+        `;
+      } else if (rawStatus === "unpaid") {
+        statusBanner = `
+          <div class="modal-status-banner unpaid">
+            <div>
+              <strong>⚠️ Status: Belum Bayar (Unpaid)</strong>
+              <div class="small" style="opacity: 0.9;">Tagihan belum dilunasi oleh customer.</div>
+            </div>
+            <div style="font-size: 1.1rem; font-weight: 800; color: #fbbf24;">${formatCurrency(trx.grand_total)}</div>
+          </div>
+        `;
+      } else if (rawStatus === "cancelled") {
+        statusBanner = `
+          <div class="modal-status-banner cancelled">
+            <div>
+              <strong>✕ Status: Dibatalkan</strong>
+              <div class="small" style="opacity: 0.85;">Transaksi ini telah dibatalkan oleh kasir.</div>
+            </div>
+          </div>
+        `;
+      }
+
+      const comm = trx.sales_commission || null;
+      const commAmount = Number(trx.sales_commission_amount !== undefined
+        ? trx.sales_commission_amount
+        : (comm?.commission_amount || 0)
+      );
+      const commPercent = comm?.commission_percent || trx.sales_commission_percent || 5;
+      const commRecipient = comm?.recipient_name || trx.sales_commission_recipient || "";
+      const promoDisc = Number(trx.promo_discount || 0);
+      const manualDisc = Number(trx.manual_discount || 0);
+      const grandTotal = Number(trx.grand_total || 0);
+      const netTotal = Number(trx.net_total !== undefined
+        ? trx.net_total
+        : Math.max(0, grandTotal - commAmount)
+      );
+
+      bodyEl.innerHTML = `
+        ${statusBanner}
+
+        <!-- Informasi Sesi & Ruangan -->
+        <div>
+          <div class="modal-section-title">🏢 Informasi Sesi & Ruangan</div>
+          <div class="modal-grid">
+            <div class="modal-info-box">
+              <div class="modal-info-label">Ruangan (Room)</div>
+              <div class="modal-info-val"><strong>${safe(trx.room_name || trx.room_id || "-")}</strong></div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Tanggal Operasional</div>
+              <div class="modal-info-val">${formatDisplayDate(trx.operational_date)}</div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Waktu Check-In</div>
+              <div class="modal-info-val">${formatSimpleDateTime(trx.start_time_wib || trx.start_time)}</div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Waktu Check-Out</div>
+              <div class="modal-info-val">${formatSimpleDateTime(trx.end_time_wib || trx.end_time)}</div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Durasi Sewa</div>
+              <div class="modal-info-val">
+                ${formatDuration(trx.duration_minutes)}
+                ${Number(trx.free_room_minutes || 0) > 0 ? `<span class="small text-green">(+ Free: ${formatDuration(trx.free_room_minutes)})</span>` : ''}
+              </div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Tarif Room / Jam</div>
+              <div class="modal-info-val">${formatCurrency(trx.rate_per_hour || 0)}</div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Kasir Penanggung Jawab</div>
+              <div class="modal-info-val">👤 ${safe(trx.cashier_name || "-")}</div>
+            </div>
+            <div class="modal-info-box">
+              <div class="modal-info-label">Metode Pembayaran</div>
+              <div class="modal-info-val">💳 ${safe(trx.payment_method ? trx.payment_method.toUpperCase() : "BELUM DITENTUKAN")}</div>
+            </div>
+          </div>
+        </div>
+
+        ${trx.package_name ? `
+        <div class="modal-alert-box package">
+          <strong>🎁 Paket: ${safe(trx.package_name)}</strong>
+          ${Number(trx.package_total || 0) > 0 ? ` · Nilai Paket: ${formatCurrency(trx.package_total)}` : ''}
+        </div>
+        ` : ''}
+
+        ${Array.isArray(trx.room_journey) && trx.room_journey.length > 1 ? `
+        <div>
+          <div class="modal-section-title">🔄 Riwayat Perpindahan Room</div>
+          <div class="modal-journey-list">
+            ${trx.room_journey.map((step, idx) => `
+              <div class="modal-journey-item">
+                <span class="modal-journey-num">${idx + 1}</span>
+                <div>
+                  <strong>${safe(step.room_name || step.room_id || "-")}</strong>
+                  <span class="small muted">(${step.allocated_minutes || 0} menit${step.move_reason ? ` · ${safe(step.move_reason)}` : ''}${step.moved_by ? ` · Oleh: ${safe(step.moved_by)}` : ''})</span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        ` : ''}
+
+        <!-- Rincian Biaya -->
+        <div>
+          <div class="modal-section-title">💰 Rincian Tagihan & Biaya</div>
+          <div class="modal-breakdown-card">
+            <div class="modal-breakdown-row">
+              <span>Sewa Room Karaoke</span>
+              <strong>${formatCurrency(trx.room_total)}</strong>
+            </div>
+            <div class="modal-breakdown-row">
+              <span>F&B (Makanan & Minuman)${trx.fnb_order_ids ? ` <span class="small muted" style="font-size:0.75rem;">[${safe(trx.fnb_order_ids)}]</span>` : ''}</span>
+              <strong>${formatCurrency(trx.fnb_total)}</strong>
+            </div>
+            <div class="modal-breakdown-row">
+              <span>LC (Pemandu Lagu)</span>
+              <strong>${formatCurrency(trx.lc_total)}</strong>
+            </div>
+            ${promoDisc > 0 ? `
+            <div class="modal-breakdown-row text-red">
+              <span>Diskon Promo${trx.promo_code ? ` (${safe(trx.promo_code)})` : ''}</span>
+              <strong>-${formatCurrency(promoDisc)}</strong>
+            </div>
+            ` : ''}
+            ${manualDisc > 0 ? `
+            <div class="modal-breakdown-row text-red">
+              <span>Diskon Kasir${trx.manual_discount_reason ? ` (${safe(trx.manual_discount_reason)})` : ''}</span>
+              <strong>-${formatCurrency(manualDisc)}</strong>
+            </div>
+            ` : ''}
+            <div class="modal-breakdown-divider"></div>
+            <div class="modal-breakdown-total">
+              <span class="label">Total Tagihan (Grand Total)</span>
+              <span class="val">${formatCurrency(grandTotal)}</span>
+            </div>
+            ${(Number(trx.cash_amount || 0) > 0 || Number(trx.transfer_amount || 0) > 0) ? `
+            <div class="modal-breakdown-row small" style="margin-top: 4px; padding-top: 4px; border-top: 1px dotted rgba(242, 196, 91, 0.15);">
+              <span>Realisasi Pembayaran:</span>
+              <span>${Number(trx.cash_amount || 0) > 0 ? `Tunai: ${formatCurrency(trx.cash_amount)} ` : ''}${Number(trx.transfer_amount || 0) > 0 ? `Transfer: ${formatCurrency(trx.transfer_amount)}` : ''}</span>
+            </div>
+            ` : ''}
+            ${commAmount > 0 ? `
+            <div class="modal-breakdown-row text-amber" style="margin-top: 2px;">
+              <span>Komisi Sales (${commPercent}% · ${safe(commRecipient || 'Marketing')})</span>
+              <strong>-${formatCurrency(commAmount)}</strong>
+            </div>
+            <div class="modal-breakdown-row text-green" style="font-weight: 700;">
+              <span>Net Omzet Setelah Komisi</span>
+              <strong>${formatCurrency(netTotal)}</strong>
+            </div>
+            ` : ''}
+          </div>
+        </div>
+
+        ${trx.correction_note ? `
+        <div class="modal-alert-box correction">
+          <strong>⚠️ Catatan Koreksi Kasir:</strong> ${safe(trx.correction_note)}
+          ${trx.corrected_by ? `<div class="small muted" style="margin-top: 2px;">Oleh: ${safe(trx.corrected_by)} · ${formatSimpleDateTime(trx.corrected_at_wib || trx.corrected_at)}</div>` : ''}
+        </div>
+        ` : ''}
+      `;
+
+      const copyBtn = document.getElementById("trxModalCopyBtn");
+      if (copyBtn) {
+        copyBtn.onclick = () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(trx.transaction_id || "").then(() => {
+              copyBtn.textContent = "✓ Tersalin!";
+              setTimeout(() => { copyBtn.textContent = "📋 Salin ID"; }, 2000);
+            }).catch(() => {
+              copyBtn.textContent = trx.transaction_id || "-";
+            });
+          } else {
+            prompt("Salin No. Transaksi:", trx.transaction_id || "");
+          }
+        };
+      }
+
+      modal.classList.add("open");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeTransactionDetailModal() {
+      const modal = document.getElementById("trxDetailModal");
+      if (modal) {
+        modal.classList.remove("open");
+        document.body.style.overflow = "";
+      }
+    }
+
     function renderTransactions(snapshot) {
       const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
       const summary = snapshot.summary || {};
@@ -2076,9 +2676,12 @@
               }
 
               return `
-                <tr>
+                <tr class="trx-clickable-row" data-trx-id="${safe(trx.transaction_id)}" tabindex="0" role="button" aria-label="Lihat rincian transaksi ${safe(trx.transaction_id)}" title="Klik untuk melihat rincian transaksi ${safe(trx.transaction_id)}">
                   <td>
-                    ${safe(trx.transaction_id || "-")}
+                    <div class="trx-id-row">
+                      <span class="trx-id-code">${safe(trx.transaction_id || "-")}</span>
+                      <span class="trx-view-btn" aria-hidden="true">Rincian &rsaquo;</span>
+                    </div>
                     <div class="small">${safe(trx.room_name || trx.room_id || "-")} · ${formatSimpleDateTime(trx.end_time_wib || trx.created_at)}</div>
                     ${Array.isArray(trx.room_journey) && trx.room_journey.length > 1
                       ? `<div class="small">Pindah: ${trx.room_journey.map(segment => safe(segment.room_name || segment.room_id || "-")).join(" &rarr; ")}</div>`
@@ -2639,10 +3242,26 @@
         return;
       }
 
+      const trxRow = event.target.closest("[data-trx-id]");
+      if (trxRow) {
+        openTransactionDetailModal(trxRow.dataset.trxId);
+        return;
+      }
+
       const chartBtn = event.target.closest("[data-analytics-chart]");
       if (chartBtn) {
         analyticsChartMode = chartBtn.dataset.analyticsChart;
         renderContent();
+      }
+    });
+
+    document.getElementById("content").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        const trxRow = event.target.closest("[data-trx-id]");
+        if (trxRow) {
+          event.preventDefault();
+          openTransactionDetailModal(trxRow.dataset.trxId);
+        }
       }
     });
 
@@ -2852,6 +3471,19 @@
     });
 
     window.addEventListener("scroll", hideAnalyticsTooltip, { passive: true });
+
+    document.getElementById("trxModalCloseBtn")?.addEventListener("click", closeTransactionDetailModal);
+    document.getElementById("trxModalFooterCloseBtn")?.addEventListener("click", closeTransactionDetailModal);
+    document.getElementById("trxDetailModal")?.addEventListener("click", (e) => {
+      if (e.target && e.target.id === "trxDetailModal") {
+        closeTransactionDetailModal();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        closeTransactionDetailModal();
+      }
+    });
 
     renderPeriodButtons();
     renderTabs();

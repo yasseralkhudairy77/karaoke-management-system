@@ -60,7 +60,32 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Kelas styling CSS (.trx-filter-pills, .badge-unpaid, .badge-paid) terverifikasi');
 
-  // 4. Simulasi logika filter transaksi
+  // 4. Validasi Modal Rincian Transaksi (Opsi A) dan Aksesibilitas
+  assert(
+    ownerHtmlContent.includes('id="trxDetailModal"') &&
+    ownerHtmlContent.includes('role="dialog"') &&
+    ownerHtmlContent.includes('aria-modal="true"'),
+    'owner.html wajib memuat elemen dialog modal #trxDetailModal dengan role="dialog" dan aria-modal="true"'
+  );
+  assert(
+    ownerHtmlContent.includes('trx-clickable-row') &&
+    ownerHtmlContent.includes('data-trx-id='),
+    'Tabel transaksi wajib memiliki baris interaktif .trx-clickable-row dan data-trx-id'
+  );
+  assert(
+    ownerHtmlContent.includes('function openTransactionDetailModal') &&
+    ownerHtmlContent.includes('function closeTransactionDetailModal'),
+    'owner.html wajib mendeklarasikan fungsi openTransactionDetailModal dan closeTransactionDetailModal'
+  );
+  assert(
+    ownerHtmlContent.includes('id="trxModalCloseBtn"') &&
+    ownerHtmlContent.includes('id="trxModalCopyBtn"') &&
+    ownerHtmlContent.includes('Escape'),
+    'Modal wajib memiliki tombol close, tombol copy ID, dan listener tombol Escape'
+  );
+  console.log('  ✓ Modal rincian transaksi (Opsi A), struktur aksesibilitas, dan keyboard listener terverifikasi');
+
+  // 5. Simulasi logika filter transaksi
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
     { transaction_id: "TRX-002", room_name: "VIP 2", payment_status: "unpaid", grand_total: 150000 },
