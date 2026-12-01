@@ -829,6 +829,8 @@ async function buildOwnerMirrorSnapshot(options = {}) {
     updated_at: iso(closing.updated_at)
   }));
 
+  const localMonthly = await getLocalMonthlyHistory(endDate, analyticsData, period, 6);
+
   return {
     mirror_version: 'owner-mirror-snapshot-v1',
     generated_at: new Date().toISOString(),
@@ -864,6 +866,8 @@ async function buildOwnerMirrorSnapshot(options = {}) {
     inventory_summary: inventoryData?.summary || { total_items: 0, safe_items: 0, low_items: 0, negative_items: 0, categories: [] },
     inventory_items: inventoryData?.items || [],
     analytics: analyticsData,
+    monthly_history: localMonthly.monthly_history,
+    monthly_comparison: localMonthly.monthly_comparison,
     sync_status: outboxStatus
   };
 }
@@ -1595,6 +1599,417 @@ function filterOwnerMirrorPayloadByDateRange(payload, range) {
   return filtered;
 }
 
+function getDaysInCalendarMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function getInclusiveSpanDays(startStr, endStr) {
+  if (!startStr || !endStr) return 0;
+  const s = new Date(`${startStr}T00:00:00Z`).getTime();
+  const e = new Date(`${endStr}T00:00:00Z`).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e) || e < s) return 0;
+  return Math.floor((e - s) / 86400000) + 1;
+}
+
+function getLastNMonthsWindow(anchorDateStr, maxMonths = 6) {
+  const cleanAnchor = formatOperationalDateKey(anchorDateStr) || formatOperationalDateKey(new Date());
+  const parts = cleanAnchor.split('-').map(Number);
+  const anchorYear = parts[0] || new Date().getUTCFullYear();
+  const anchorMonth = parts[1] || (new Date().getUTCMonth() + 1);
+  const anchorDay = parts[2] || 1;
+  const count = Math.max(1, Number(maxMonths) || 6);
+
+  const months = [];
+  for (let offset = count - 1; offset >= 0; offset--) {
+    const d = new Date(Date.UTC(anchorYear, anchorMonth - 1 - offset, 1));
+    const y = d.getUTCFullYear();
+    const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+    months.push(`${y}-${m}`);
+  }
+
+  const anchorYm = months[months.length - 1];
+  const prevDate = new Date(Date.UTC(anchorYear, anchorMonth - 2, 1));
+  const prevYm = `${prevDate.getUTCFullYear()}-${String(prevDate.getUTCMonth() + 1).padStart(2, '0')}`;
+  const daysInAnchorMonth = getDaysInCalendarMonth(anchorYear, anchorMonth);
+
+  return {
+    months,
+    anchorYm,
+    prevYm,
+    anchorDay,
+    daysInAnchorMonth,
+    windowStart: `${months[0]}-01`,
+    windowEnd: `${anchorYm}-${String(daysInAnchorMonth).padStart(2, '0')}`
+  };
+}
+
+function computeMonthlyComparison(monthlyHistory, activeAnalytics, activePeriod, anchorDateStr, prevMonthDailyMap = null) {
+  const win = getLastNMonthsWindow(anchorDateStr, 6);
+  const kpiRev = activeAnalytics?.kpi?.totalRevenue;
+  const kpiFilters = activeAnalytics?.filters || {};
+
+  if (activePeriod === 'thismonth' && kpiRev && Number(kpiRev.compare || 0) > 0) {
+    const current = money(kpiRev.current);
+    const compare = money(kpiRev.compare);
+    const diff = current - compare;
+    const deltaPercent = kpiRev.deltaPercent !== undefined && kpiRev.deltaPercent !== null
+      ? Number(kpiRev.deltaPercent)
+      : (compare > 0 ? Math.round(((current - compare) / compare) * 1000) / 10 : null);
+
+    return {
+      current_ym: win.anchorYm,
+      compare_ym: win.prevYm,
+      current,
+      compare,
+      diff,
+      delta_percent: deltaPercent,
+      duration_days: Number(kpiFilters.durationDays || win.anchorDay || 0),
+      current_start: kpiFilters.startDate || '',
+      current_end: kpiFilters.endDate || '',
+      compare_start: kpiFilters.compareStartDate || '',
+      compare_end: kpiFilters.compareEndDate || '',
+      mode: 'apple_to_apple'
+    };
+  }
+
+  const list = Array.isArray(monthlyHistory) ? monthlyHistory : [];
+  const curItem = list.find(m => m.ym === win.anchorYm) || (list.length ? list[list.length - 1] : null);
+  const prevItem = list.find(m => m.ym === win.prevYm) || null;
+  if (!curItem || !prevItem) return null;
+
+  const current = money(curItem.revenue);
+  let compare = money(prevItem.revenue);
+  let mode = 'month_to_month';
+  let durationDays = Number(curItem.days_covered || 0);
+
+  if (curItem.is_partial && prevMonthDailyMap && prevMonthDailyMap.size > 0) {
+    const endDayPart = curItem.end_date ? Number(String(curItem.end_date).split('-')[2]) : win.anchorDay;
+    const dayLimit = Math.max(1, endDayPart || win.anchorDay || 1);
+    let partialPrevSum = 0;
+    let matchedDays = 0;
+    for (const [dateKey, dayStat] of prevMonthDailyMap.entries()) {
+      const dayNum = Number(String(dateKey).split('-')[2] || 0);
+      if (dayNum >= 1 && dayNum <= dayLimit) {
+        partialPrevSum += money(dayStat.revenue);
+        matchedDays += 1;
+      }
+    }
+    if (matchedDays > 0 && partialPrevSum > 0) {
+      compare = partialPrevSum;
+      mode = 'apple_to_apple';
+      durationDays = dayLimit;
+    }
+  }
+
+  if (compare <= 0) return null;
+
+  const diff = current - compare;
+  const deltaPercent = Math.round(((current - compare) / compare) * 1000) / 10;
+
+  return {
+    current_ym: curItem.ym,
+    compare_ym: prevItem.ym,
+    current,
+    compare,
+    diff,
+    delta_percent: deltaPercent,
+    duration_days: durationDays,
+    current_start: curItem.start_date || '',
+    current_end: curItem.end_date || '',
+    compare_start: prevItem.start_date || '',
+    compare_end: prevItem.end_date || '',
+    mode
+  };
+}
+
+function aggregateCloudMonthlyHistoryFromRows(rows, anchorDateStr, currentSnapshotPayload = null, activePeriod = '', maxMonths = 6) {
+  const win = getLastNMonthsWindow(anchorDateStr, maxMonths);
+  const allowedMonths = new Set(win.months);
+  const dailyByMonth = new Map();
+  const rangeByMonth = new Map();
+
+  for (const row of (rows || [])) {
+    const startStr = formatOperationalDateKey(row.operational_date_start);
+    const endStr = formatOperationalDateKey(row.operational_date_end);
+    if (!startStr || !endStr) continue;
+
+    const startYm = startStr.slice(0, 7);
+    const endYm = endStr.slice(0, 7);
+    // Abaikan snapshot yang melintasi batas dua bulan (mis. last7days akhir-awal bulan) agar tidak double-counting
+    if (startYm !== endYm || !allowedMonths.has(startYm)) continue;
+
+    const summary = row.summary_json || row.payload_json?.summary || {};
+    const kpiRev = row.kpi_rev_json || row.payload_json?.analytics?.kpi?.totalRevenue || {};
+    const kpiOcc = row.kpi_occ_json || row.payload_json?.analytics?.kpi?.roomOccupancyRate || {};
+
+    const rev = summary.paid_revenue !== undefined
+      ? money(summary.paid_revenue)
+      : (kpiRev.current !== undefined ? money(kpiRev.current) : money(summary.total_revenue_all));
+    const trx = summary.paid_transactions !== undefined
+      ? Number(summary.paid_transactions || 0)
+      : Number(summary.total_transactions || kpiRev.trxCount || 0);
+    const hours = Number(kpiOcc.currentRoomHours || 0);
+
+    if (startStr === endStr) {
+      if (!dailyByMonth.has(startYm)) dailyByMonth.set(startYm, new Map());
+      const mMap = dailyByMonth.get(startYm);
+      if (!mMap.has(startStr)) {
+        mMap.set(startStr, { date: startStr, revenue: rev, transactions: trx, room_hours: hours });
+      }
+    } else {
+      const spanDays = getInclusiveSpanDays(startStr, endStr);
+      const existingRange = rangeByMonth.get(startYm);
+      const isPreferredPeriod = row.period === 'thismonth';
+      const existingIsPreferred = existingRange?.period === 'thismonth';
+
+      if (
+        !existingRange ||
+        (isPreferredPeriod && !existingIsPreferred && spanDays >= existingRange.spanDays) ||
+        spanDays > existingRange.spanDays ||
+        (spanDays === existingRange.spanDays && rev > existingRange.revenue)
+      ) {
+        rangeByMonth.set(startYm, {
+          period: row.period || '',
+          start_date: startStr,
+          end_date: endStr,
+          spanDays,
+          revenue: rev,
+          transactions: trx,
+          room_hours: hours
+        });
+      }
+    }
+  }
+
+  const history = [];
+  for (const ym of win.months) {
+    const [yNum, mNum] = ym.split('-').map(Number);
+    const daysInMonth = getDaysInCalendarMonth(yNum, mNum);
+    const dailyMap = dailyByMonth.get(ym);
+    const rangeRow = rangeByMonth.get(ym);
+
+    let dailyDays = 0;
+    let dailyRev = 0;
+    let dailyTrx = 0;
+    let dailyHours = 0;
+    let dailyMinDate = '';
+    let dailyMaxDate = '';
+
+    if (dailyMap && dailyMap.size > 0) {
+      const dates = Array.from(dailyMap.keys()).sort();
+      dailyDays = dates.length;
+      dailyMinDate = dates[0];
+      dailyMaxDate = dates[dates.length - 1];
+      for (const stat of dailyMap.values()) {
+        dailyRev += money(stat.revenue);
+        dailyTrx += Number(stat.transactions || 0);
+        dailyHours += Number(stat.room_hours || 0);
+      }
+    }
+
+    let chosen = null;
+    if (rangeRow && (rangeRow.spanDays >= dailyDays || rangeRow.revenue >= dailyRev)) {
+      chosen = {
+        ym,
+        revenue: rangeRow.revenue,
+        transactions: rangeRow.transactions,
+        room_hours: Math.round(rangeRow.room_hours * 10) / 10,
+        start_date: rangeRow.start_date,
+        end_date: rangeRow.end_date,
+        days_covered: rangeRow.spanDays
+      };
+    } else if (dailyDays > 0) {
+      chosen = {
+        ym,
+        revenue: dailyRev,
+        transactions: dailyTrx,
+        room_hours: Math.round(dailyHours * 10) / 10,
+        start_date: dailyMinDate,
+        end_date: dailyMaxDate,
+        days_covered: dailyDays
+      };
+    }
+
+    if (activePeriod === 'thismonth' && ym === win.anchorYm && currentSnapshotPayload?.summary) {
+      const activePaidRev = currentSnapshotPayload.summary.paid_revenue !== undefined
+        ? money(currentSnapshotPayload.summary.paid_revenue)
+        : money(currentSnapshotPayload.summary.total_revenue_all);
+      const activePaidTrx = currentSnapshotPayload.summary.paid_transactions !== undefined
+        ? Number(currentSnapshotPayload.summary.paid_transactions || 0)
+        : Number(currentSnapshotPayload.summary.total_transactions || 0);
+      const activeStart = formatOperationalDateKey(currentSnapshotPayload.operational_date_start) || `${ym}-01`;
+      const activeEnd = formatOperationalDateKey(currentSnapshotPayload.operational_date_end) || anchorDateStr;
+      const activeHours = Number(currentSnapshotPayload.analytics?.kpi?.roomOccupancyRate?.currentRoomHours || chosen?.room_hours || 0);
+
+      if (activePaidRev > 0 || activePaidTrx > 0 || chosen) {
+        chosen = {
+          ym,
+          revenue: activePaidRev,
+          transactions: activePaidTrx,
+          room_hours: Math.round(activeHours * 10) / 10,
+          start_date: activeStart,
+          end_date: activeEnd,
+          days_covered: getInclusiveSpanDays(activeStart, activeEnd) || chosen?.days_covered || 1
+        };
+      }
+    }
+
+    if (!chosen || (chosen.revenue <= 0 && chosen.transactions <= 0)) continue;
+
+    const endDayNum = Number(String(chosen.end_date || '').split('-')[2] || 0);
+    const isPartial = ym === win.anchorYm && endDayNum > 0 && endDayNum < daysInMonth;
+
+    history.push({
+      ...chosen,
+      is_partial: isPartial,
+      is_current_month: ym === win.anchorYm,
+      is_previous_month: ym === win.prevYm
+    });
+  }
+
+  // Fallback jika bulan lalu belum punya baris snapshot sendiri tapi tersedia dari analytics.kpi.totalRevenue.compare
+  const hasPrev = history.some(h => h.ym === win.prevYm);
+  const kpiRev = currentSnapshotPayload?.analytics?.kpi?.totalRevenue;
+  if (!hasPrev && kpiRev && Number(kpiRev.compare || 0) > 0) {
+    history.unshift({
+      ym: win.prevYm,
+      revenue: money(kpiRev.compare),
+      transactions: Number(kpiRev.compareTrxCount || 0),
+      room_hours: 0,
+      start_date: currentSnapshotPayload?.analytics?.filters?.compareStartDate || `${win.prevYm}-01`,
+      end_date: currentSnapshotPayload?.analytics?.filters?.compareEndDate || `${win.prevYm}-28`,
+      days_covered: Number(currentSnapshotPayload?.analytics?.filters?.durationDays || 0),
+      is_partial: false,
+      is_current_month: false,
+      is_previous_month: true
+    });
+    history.sort((a, b) => a.ym.localeCompare(b.ym));
+  }
+
+  const trimmedHistory = history.slice(-maxMonths);
+  const prevDailyMap = dailyByMonth.get(win.prevYm) || null;
+  const comparison = computeMonthlyComparison(
+    trimmedHistory,
+    currentSnapshotPayload?.analytics,
+    activePeriod,
+    anchorDateStr,
+    prevDailyMap
+  );
+
+  return {
+    monthly_history: trimmedHistory,
+    monthly_comparison: comparison
+  };
+}
+
+async function getCloudMonthlyHistory(sourceId, anchorDateStr, currentSnapshotPayload = null, activePeriod = '', maxMonths = 6) {
+  try {
+    const win = getLastNMonthsWindow(anchorDateStr, maxMonths);
+    const rowsRes = await db.query(`
+      SELECT
+        snapshot_id,
+        period,
+        operational_date_start,
+        operational_date_end,
+        received_at,
+        payload_json->'summary' AS summary_json,
+        payload_json->'analytics'->'kpi'->'totalRevenue' AS kpi_rev_json,
+        payload_json->'analytics'->'kpi'->'roomOccupancyRate' AS kpi_occ_json
+      FROM owner_mirror_snapshots
+      WHERE source_id = $1
+        AND operational_date_start IS NOT NULL
+        AND operational_date_end IS NOT NULL
+        AND operational_date_end >= $2::date
+        AND operational_date_start <= $3::date
+      ORDER BY received_at DESC, snapshot_id DESC
+    `, [sourceId, win.windowStart, win.windowEnd]);
+
+    return aggregateCloudMonthlyHistoryFromRows(
+      rowsRes.rows || [],
+      anchorDateStr,
+      currentSnapshotPayload,
+      activePeriod,
+      maxMonths
+    );
+  } catch (err) {
+    console.warn('Gagal menyusun monthly_history cloud:', err.message);
+    return { monthly_history: [], monthly_comparison: null };
+  }
+}
+
+async function getLocalMonthlyHistory(anchorDateStr, activeAnalytics = null, activePeriod = '', maxMonths = 6) {
+  try {
+    const win = getLastNMonthsWindow(anchorDateStr, maxMonths);
+    const res = await db.query(`
+      SELECT
+        TO_CHAR(operational_date, 'YYYY-MM') AS ym,
+        COUNT(*) FILTER (WHERE payment_status = 'paid') AS paid_transactions,
+        COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN grand_total ELSE 0 END), 0) AS paid_revenue,
+        COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN duration_minutes ELSE 0 END), 0) / 60.0 AS room_hours,
+        MIN(operational_date) AS first_date,
+        MAX(operational_date) AS last_date,
+        COUNT(DISTINCT operational_date) AS days_covered
+      FROM transactions
+      WHERE payment_status <> 'cancelled'
+        AND operational_date >= $1::date
+        AND operational_date <= $2::date
+      GROUP BY TO_CHAR(operational_date, 'YYYY-MM')
+      ORDER BY ym ASC
+    `, [win.windowStart, win.windowEnd]);
+
+    const history = (res.rows || [])
+      .map(r => {
+        const ym = r.ym;
+        const [yNum, mNum] = ym.split('-').map(Number);
+        const daysInMonth = getDaysInCalendarMonth(yNum, mNum);
+        const startStr = formatOperationalDateKey(r.first_date) || `${ym}-01`;
+        const endStr = formatOperationalDateKey(r.last_date) || anchorDateStr;
+        const endDayNum = Number(endStr.split('-')[2] || 0);
+        const isPartial = ym === win.anchorYm && endDayNum > 0 && endDayNum < daysInMonth;
+
+        return {
+          ym,
+          revenue: money(r.paid_revenue),
+          transactions: Number(r.paid_transactions || 0),
+          room_hours: Math.round(Number(r.room_hours || 0) * 10) / 10,
+          start_date: startStr,
+          end_date: endStr,
+          days_covered: Number(r.days_covered || 0),
+          is_partial: isPartial,
+          is_current_month: ym === win.anchorYm,
+          is_previous_month: ym === win.prevYm
+        };
+      })
+      .filter(m => m.revenue > 0 || m.transactions > 0)
+      .slice(-maxMonths);
+
+    let prevDailyMap = null;
+    const curItem = history.find(m => m.ym === win.anchorYm);
+    if (curItem && curItem.is_partial && activePeriod !== 'thismonth') {
+      const prevDailyRes = await db.query(`
+        SELECT
+          operational_date,
+          COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN grand_total ELSE 0 END), 0) AS paid_revenue
+        FROM transactions
+        WHERE payment_status <> 'cancelled'
+          AND TO_CHAR(operational_date, 'YYYY-MM') = $1
+        GROUP BY operational_date
+      `, [win.prevYm]);
+      prevDailyMap = new Map();
+      for (const row of (prevDailyRes.rows || [])) {
+        const dk = formatOperationalDateKey(row.operational_date);
+        if (dk) prevDailyMap.set(dk, { revenue: money(row.paid_revenue) });
+      }
+    }
+
+    const comparison = computeMonthlyComparison(history, activeAnalytics, activePeriod, anchorDateStr, prevDailyMap);
+    return { monthly_history: history, monthly_comparison: comparison };
+  } catch (err) {
+    console.warn('Gagal menyusun monthly_history lokal:', err.message);
+    return { monthly_history: [], monthly_comparison: null };
+  }
+}
+
 async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', options = {}) {
   const period = options.period || '';
   const hasPeriodFilter = Boolean(period || options.start_date || options.end_date);
@@ -1675,8 +2090,11 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
         result = { rowCount: 1, rows: rowsToMerge };
       } else {
         const mergedPayload = mergeOwnerMirrorPayloads(rowsToMerge.map(r => r.payload_json || {}), range);
+        const cloudMonthlyMerged = await getCloudMonthlyHistory(sourceId, range.endDate, mergedPayload, 'custom', 6);
         return {
           ...mergedPayload,
+          monthly_history: cloudMonthlyMerged.monthly_history,
+          monthly_comparison: cloudMonthlyMerged.monthly_comparison,
           mode: 'cloud_latest_snapshot',
           source_id: sourceId,
           has_snapshot: true,
@@ -1705,8 +2123,11 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
       const row = enclosingSnapshots.rows[0];
       const payload = row.payload_json || {};
       const filteredPayload = filterOwnerMirrorPayloadByDateRange(payload, range);
+      const cloudMonthlyFiltered = await getCloudMonthlyHistory(sourceId, range.endDate, filteredPayload, 'custom', 6);
       return {
         ...filteredPayload,
+        monthly_history: cloudMonthlyFiltered.monthly_history,
+        monthly_comparison: cloudMonthlyFiltered.monthly_comparison,
         mode: 'cloud_latest_snapshot',
         source_id: sourceId,
         has_snapshot: true,
@@ -1721,6 +2142,8 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
   }
 
   if (result.rowCount === 0) {
+    const emptyAnchorDate = range?.endDate || formatOperationalDateKey(new Date());
+    const cloudMonthlyEmpty = await getCloudMonthlyHistory(sourceId, emptyAnchorDate, null, period || 'latest', 6);
     return {
       mirror_version: 'owner-mirror-cloud-empty-v1',
       mode: 'cloud_latest_snapshot',
@@ -1755,6 +2178,8 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
       cashier_closings: [],
       fnb_sold_summary: { total_qty: 0, total_revenue: 0, unique_items: 0, order_count: 0, items: [] },
       lc_performance: { active_lc_count: 0, total_sessions: 0, total_duration_minutes: 0, total_fee: 0, items: [] },
+      monthly_history: cloudMonthlyEmpty.monthly_history,
+      monthly_comparison: cloudMonthlyEmpty.monthly_comparison,
       message: (period === 'today' || period === 'activeshift')
         ? 'Belum ada transaksi di hari operasional ini (Cut-off jam 10:00 WIB).'
         : (period === 'custom'
@@ -1784,15 +2209,27 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
     physicalConsumption = deriveFnbPhysicalConsumptionFromSnapshotPayload(payload);
   }
 
+  const resolvedPeriod = period || storedPeriod || 'latest';
+  const anchorDateStr = formatOperationalDateKey(payload.operational_date_end || row.operational_date_end || range?.endDate) || formatOperationalDateKey(new Date());
+  const cloudMonthly = await getCloudMonthlyHistory(
+    sourceId,
+    anchorDateStr,
+    { ...payload, analytics },
+    resolvedPeriod,
+    6
+  );
+
   return {
     ...payload,
     fnb_physical_consumption: physicalConsumption,
     analytics,
+    monthly_history: cloudMonthly.monthly_history,
+    monthly_comparison: cloudMonthly.monthly_comparison,
     mode: 'cloud_latest_snapshot',
     source_id: row.source_id,
     has_snapshot: true,
     is_fallback: isFallback,
-    period: period || storedPeriod || 'latest',
+    period: resolvedPeriod,
     snapshot_period: storedPeriod,
     period_relabelled: Boolean(period && storedPeriod && period !== storedPeriod),
     cloud_snapshot_id: row.snapshot_id,
@@ -1809,6 +2246,9 @@ module.exports = {
   deriveFnbPhysicalConsumptionFromSnapshotPayload,
   mergeOwnerMirrorPayloads,
   filterOwnerMirrorPayloadByDateRange,
+  getLastNMonthsWindow,
+  computeMonthlyComparison,
+  aggregateCloudMonthlyHistoryFromRows,
   BASELINE_BUNDLE_BOMS,
   getActiveBundleRecipes
 };

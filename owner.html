@@ -1769,6 +1769,127 @@
       min-width: 620px;
     }
 
+    .overview-bar-chart.monthly-bars {
+      justify-content: center;
+      gap: 18px;
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+
+    .overview-bar-chart.monthly-bars .analytics-bar-col {
+      max-width: 76px;
+    }
+
+    .analytics-bar-fill.month-older {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
+    }
+
+    .analytics-bar-fill.month-prev {
+      background: linear-gradient(180deg, rgba(148, 163, 184, 0.62), rgba(148, 163, 184, 0.22));
+      border-top: 2px solid rgba(226, 232, 240, 0.75);
+    }
+
+    .analytics-bar-fill.month-current {
+      background: linear-gradient(180deg, #f59e0b, #ea580c);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.35);
+    }
+
+    .overview-chart-compare-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      margin-bottom: 10px;
+    }
+
+    .overview-compare-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      line-height: 1.3;
+      border: 1px solid transparent;
+    }
+
+    .overview-compare-badge.positive {
+      background: rgba(34, 197, 94, 0.14);
+      border-color: rgba(34, 197, 94, 0.42);
+      color: #86efac;
+    }
+
+    .overview-compare-badge.negative {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.42);
+      color: #fca5a5;
+    }
+
+    .overview-compare-badge.neutral {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: var(--muted);
+    }
+
+    .overview-compare-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .overview-chart-legend {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      margin-top: 10px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .overview-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .overview-legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .overview-legend-swatch.swatch-current {
+      background: linear-gradient(180deg, #f59e0b, #ea580c);
+    }
+
+    .overview-legend-swatch.swatch-prev {
+      background: rgba(148, 163, 184, 0.65);
+      border: 1px solid rgba(226, 232, 240, 0.7);
+    }
+
+    .overview-legend-swatch.swatch-older {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    @media (max-width: 640px) {
+      .overview-bar-chart.monthly-bars {
+        gap: 10px;
+        padding-left: 2px;
+        padding-right: 2px;
+      }
+      .overview-compare-badge {
+        font-size: 0.73rem;
+        padding: 4px 10px;
+      }
+      .overview-chart-legend {
+        font-size: 0.68rem;
+        gap: 8px 12px;
+      }
+    }
+
     .analytics-legend-list {
       display: flex;
       flex-direction: column;
@@ -2236,6 +2357,19 @@
       `;
     }
 
+    function formatMonthLabel(ym, style = "short") {
+      if (!ym || typeof ym !== "string" || !/^\d{4}-\d{2}$/.test(ym)) return ym || "-";
+      const [yearStr, monthStr] = ym.split("-");
+      const monthIdx = parseInt(monthStr, 10) - 1;
+      const shortNames = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+      const fullNames = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+      if (monthIdx < 0 || monthIdx > 11) return ym;
+      if (style === "full") {
+        return `${fullNames[monthIdx]} ${yearStr}`;
+      }
+      return `${shortNames[monthIdx]} ${yearStr.slice(-2)}`;
+    }
+
     function renderOverviewChart(snapshot) {
       const summary = snapshot.summary || {};
       const transactions = Array.isArray(snapshot.transactions) ? snapshot.transactions : [];
@@ -2261,6 +2395,9 @@
       let chartBars = [];
       let chartSubtitle = "";
       let isScrollable = false;
+      let isMonthlyMode = false;
+      let compareBadgeHtml = "";
+      let legendHtml = "";
 
       if (overviewChartMode === "weekly") {
         chartSubtitle = "Akumulasi omzet per interval minggu";
@@ -2298,44 +2435,134 @@
             sessions: w.trx,
             hours: w.hours,
             pct: pct,
-            isPeak: isPeak,
+            fillClass: isPeak ? 'peak' : '',
             compact: w.rev > 0 ? formatCompactCurrency(w.rev) : '',
             label: w.label
           };
         });
       } else if (overviewChartMode === "monthly") {
-        chartSubtitle = "Performa total omzet bulanan";
-        const monthMap = new Map();
-        dailyTrend.forEach(item => {
-          const d = item.date || item.operational_date || '';
-          const ym = d ? d.substring(0, 7) : 'Bulan Berjalan';
-          if (!monthMap.has(ym)) {
-            monthMap.set(ym, { ym, rev: 0, trx: 0, hours: 0 });
+        isMonthlyMode = true;
+        const rawHistory = Array.isArray(snapshot.monthly_history) ? snapshot.monthly_history.slice(-6) : [];
+        let months = [];
+
+        if (rawHistory.length > 0) {
+          months = rawHistory.map(m => ({
+            ym: m.ym,
+            rev: Number(m.revenue || 0),
+            trx: Number(m.transactions || 0),
+            hours: Number(m.room_hours || 0),
+            isPartial: Boolean(m.is_partial),
+            isCurrent: Boolean(m.is_current_month),
+            isPrev: Boolean(m.is_previous_month)
+          }));
+        } else {
+          // Fallback aman jika payload belum menyertakan monthly_history
+          const monthMap = new Map();
+          dailyTrend.forEach(item => {
+            const d = item.date || item.operational_date || '';
+            const ym = d ? d.substring(0, 7) : '';
+            if (!ym) return;
+            if (!monthMap.has(ym)) {
+              monthMap.set(ym, { ym, rev: 0, trx: 0, hours: 0, isPartial: false, isCurrent: false, isPrev: false });
+            }
+            const m = monthMap.get(ym);
+            m.rev += Number(item.daily_revenue ?? item.revenue ?? item.currentRevenue ?? 0);
+            m.trx += Number(item.trx_count ?? item.sessions ?? item.currentSessions ?? 0);
+            m.hours += Number(item.daily_room_hours ?? item.room_hours ?? item.currentRoomHours ?? 0);
+          });
+          months = Array.from(monthMap.values()).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-6);
+          if (months.length > 0) {
+            months[months.length - 1].isCurrent = true;
+            if (months.length >= 2) months[months.length - 2].isPrev = true;
           }
-          const m = monthMap.get(ym);
-          m.rev += Number(item.daily_revenue ?? item.revenue ?? item.currentRevenue ?? 0);
-          m.trx += Number(item.trx_count ?? item.sessions ?? item.currentSessions ?? 0);
-          m.hours += Number(item.daily_room_hours ?? item.room_hours ?? item.currentRoomHours ?? 0);
-        });
+        }
 
-        const months = Array.from(monthMap.values());
+        // Pastikan bulan terakhir selalu ditandai isCurrent jika belum ada flag
+        if (months.length > 0 && !months.some(m => m.isCurrent)) {
+          months[months.length - 1].isCurrent = true;
+          if (months.length >= 2 && !months.some(m => m.isPrev)) {
+            months[months.length - 2].isPrev = true;
+          }
+        }
+
+        chartSubtitle = months.length > 1
+          ? `Tren ${months.length} bulan terakhir (maks. 6 bulan)`
+          : "Performa total omzet bulanan";
+
         const maxRev = Math.max(1, ...months.map(m => m.rev));
-
         chartBars = months.map(m => {
-          const pct = Math.max(4, Math.round((m.rev / maxRev) * 100));
-          const isPeak = m.rev === maxRev && m.rev > 0;
-          const monthName = formatDisplayDate(`${m.ym}-01`).replace(/^\d+\s+/, '');
+          const pct = Math.max(6, Math.round((m.rev / maxRev) * 100));
+          const fillClass = m.isCurrent ? 'month-current' : (m.isPrev ? 'month-prev' : 'month-older');
+          const fullMonthTitle = formatMonthLabel(m.ym, "full");
+          const shortMonthLabel = formatMonthLabel(m.ym, "short");
+          const suffixTag = m.isPartial ? " (Berjalan)" : (m.isPrev ? " (Bulan Lalu)" : "");
+
           return {
-            title: `Bulan ${monthName || m.ym}`,
+            title: `${fullMonthTitle}${suffixTag}`,
             rev: m.rev,
             sessions: m.trx,
             hours: m.hours,
             pct: pct,
-            isPeak: isPeak,
+            fillClass: fillClass,
             compact: m.rev > 0 ? formatCompactCurrency(m.rev) : '',
-            label: monthName.slice(0, 7) || m.ym
+            label: `${shortMonthLabel}${m.isPartial ? '*' : ''}`
           };
         });
+
+        // Susun badge pembanding patokan Bulan Lalu (Apple-to-Apple)
+        let comp = snapshot.monthly_comparison || null;
+        if (!comp && snapshot.period === 'thismonth' && snapshot.analytics?.kpi?.totalRevenue?.compare > 0) {
+          const kpiRev = snapshot.analytics.kpi.totalRevenue;
+          const cur = Number(kpiRev.current || 0);
+          const prev = Number(kpiRev.compare || 0);
+          comp = {
+            current: cur,
+            compare: prev,
+            diff: cur - prev,
+            delta_percent: kpiRev.deltaPercent !== undefined ? Number(kpiRev.deltaPercent) : Math.round(((cur - prev) / prev) * 1000) / 10,
+            duration_days: Number(snapshot.analytics?.filters?.durationDays || 0),
+            mode: 'apple_to_apple'
+          };
+        }
+
+        if (comp && Number(comp.compare || 0) > 0 && comp.delta_percent !== null && comp.delta_percent !== undefined) {
+          const delta = Number(comp.delta_percent);
+          const diff = Number(comp.diff ?? (Number(comp.current || 0) - Number(comp.compare || 0)));
+          const isUp = delta >= 0;
+          const badgeTone = delta > 0 ? 'positive' : (delta < 0 ? 'negative' : 'neutral');
+          const arrow = delta > 0 ? '▲' : (delta < 0 ? '▼' : '●');
+          const sign = delta > 0 ? '+' : '';
+          const diffSign = diff > 0 ? '+' : (diff < 0 ? '-' : '');
+          const diffCompact = formatCompactCurrency(Math.abs(diff));
+          const deltaText = `${sign}${delta.toFixed(1).replace('.', ',')}%`;
+          const diffText = diffCompact ? ` (${diffSign}Rp ${diffCompact})` : '';
+          const appleNote = comp.mode === 'apple_to_apple' && Number(comp.duration_days) > 0
+            ? `Pembanding setara ${comp.duration_days} hari (${formatCompactCurrency(comp.current)} vs ${formatCompactCurrency(comp.compare)})`
+            : `Perbandingan ${formatMonthLabel(comp.current_ym, 'short')} vs ${formatMonthLabel(comp.compare_ym, 'short')}`;
+
+          compareBadgeHtml = `
+            <div class="overview-chart-compare-row">
+              <span class="overview-compare-badge ${badgeTone}" title="${safe(appleNote)}">
+                ${arrow} ${deltaText}${diffText} vs Bulan Lalu
+              </span>
+              <span class="overview-compare-meta">${safe(appleNote)}</span>
+            </div>
+          `;
+        }
+
+        const hasOlder = months.some(m => !m.isCurrent && !m.isPrev);
+        const hasPrev = months.some(m => m.isPrev);
+        const hasPartial = months.some(m => m.isPartial);
+        if (hasPrev || hasPartial) {
+          legendHtml = `
+            <div class="overview-chart-legend">
+              ${hasOlder ? '<span class="overview-legend-item"><span class="overview-legend-swatch swatch-older"></span>Bulan Sebelumnya</span>' : ''}
+              ${hasPrev ? '<span class="overview-legend-item"><span class="overview-legend-swatch swatch-prev"></span>Bulan Lalu (Patokan)</span>' : ''}
+              <span class="overview-legend-item"><span class="overview-legend-swatch swatch-current"></span>Bulan Ini</span>
+              ${hasPartial ? '<span class="overview-legend-item">* Bulan berjalan (belum penuh)</span>' : ''}
+            </div>
+          `;
+        }
       } else {
         chartSubtitle = "Tren omzet per hari operasional";
         const maxRev = Math.max(1, ...dailyTrend.map(d => Number(d.daily_revenue ?? d.revenue ?? d.currentRevenue ?? 0)));
@@ -2357,7 +2584,7 @@
             sessions: sessions,
             hours: hours,
             pct: pct,
-            isPeak: isPeak,
+            fillClass: isPeak ? 'peak' : '',
             compact: rev > 0 ? formatCompactCurrency(rev) : '',
             label: label
           };
@@ -2371,7 +2598,7 @@
              data-tooltip-sessions="${b.sessions ? formatNumber(b.sessions) + ' Transaksi' : ''}"
              data-tooltip-hours="${b.hours ? b.hours.toFixed(1) + ' Jam Sewa' : ''}">
           <div class="analytics-bar-track ${b.rev > 0 ? 'has-data' : ''}">
-            <div class="analytics-bar-fill ${b.isPeak ? 'peak' : ''}" style="height: ${b.pct}%;">
+            <div class="analytics-bar-fill ${b.fillClass || ''}" style="height: ${b.pct}%;">
               ${b.compact ? `<span class="analytics-bar-value-tip">${b.compact}</span>` : ""}
             </div>
           </div>
@@ -2392,11 +2619,13 @@
               <button type="button" class="overview-chart-pill ${overviewChartMode === 'monthly' ? 'active' : ''}" data-overview-chart="monthly">Bulanan</button>
             </div>
           </div>
+          ${compareBadgeHtml}
           <div class="overview-chart-scroll-wrapper">
-            <div class="overview-bar-chart ${isScrollable ? 'scrollable' : ''}">
+            <div class="overview-bar-chart ${isScrollable ? 'scrollable' : ''} ${isMonthlyMode ? 'monthly-bars' : ''}">
               ${barsHtml}
             </div>
           </div>
+          ${legendHtml}
         </section>
       `;
     }
