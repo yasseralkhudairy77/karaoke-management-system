@@ -181,6 +181,8 @@ async function handleGetAction(action, req, res) {
       return masterDataController.validatePromoCode(req, res);
     case 'getReceiptSettings':
       return masterDataController.getReceiptSettings(req, res);
+    case 'getPromo2Plus1Settings':
+      return masterDataController.getPromo2Plus1Settings(req, res);
     case 'getApiCapabilities':
       return successResponse(res, { local_first: true, postgresql: true, outbox_sync: true, owner_mirror_snapshot: true });
     case 'getOwnerMirrorSnapshot':
@@ -441,6 +443,10 @@ async function handlePostAction(action, req, res, payload) {
       return masterDataController.validateAdminPin(req, res, payload);
     case 'getReceiptSettings':
       return masterDataController.getReceiptSettings(req, res);
+    case 'getPromo2Plus1Settings':
+      return masterDataController.getPromo2Plus1Settings(req, res);
+    case 'savePromo2Plus1Settings':
+      return masterDataController.savePromo2Plus1Settings(req, res, payload);
     case 'saveReceiptSettings':
       return masterDataController.saveReceiptSettings(req, res, payload);
     case 'getDatabaseBackupStatus':

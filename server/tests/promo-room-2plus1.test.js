@@ -60,7 +60,8 @@ async function testPrepareRoomSessionPromo2Plus1() {
       billable_minutes: 120,
       promo_note: 'PROMO 2+1 (Bayar 2 Jam Gratis 1 Jam)',
       cashier_name: 'Kasir Utama',
-      customer_name: 'Bapak Rudi'
+      customer_name: 'Bapak Rudi',
+      _ref_time: new Date('2026-12-03T14:00:00+07:00')
     };
 
     await prepareRoomSession(req, res, payload);

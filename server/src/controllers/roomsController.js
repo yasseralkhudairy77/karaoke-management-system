@@ -4,6 +4,7 @@ const { getOperationalDate } = require('../utils/operationalDate');
 const { writeOperationalAudit } = require('../services/operationalAuditService');
 const { resolvePackageComponentStockItem } = require('../utils/packageStockResolver');
 const tvBridgeService = require('../services/tvBridgeService');
+const { readPromo2Plus1Settings, assertPromo2Plus1Allowed } = require('../utils/promo2Plus1Policy');
 
 // Diisi ulang setiap kali getRooms() dijalankan (satu panggilan bridge, sudah ber-cache di
 // tvBridgeService). Map: "room-04" -> { tvState, connected, checkedAt }.
@@ -603,7 +604,8 @@ async function getRooms(req, res) {
       };
     });
 
-    return res.json({ ok: true, success: true, rooms });
+    const promo2Plus1Settings = await readPromo2Plus1Settings(db);
+    return res.json({ ok: true, success: true, rooms, promo_2plus1_settings: promo2Plus1Settings });
   } catch (err) {
     if (err.message && err.message.includes('DATABASE_OFFLINE')) throw err;
     return errorResponse(res, err.message);
@@ -638,6 +640,9 @@ async function startSession(req, res, payload) {
     if (room.status !== 'available' && room.status !== 'paid_waiting_start') {
       throw new Error(`Room ${roomId} sedang tidak tersedia (status: ${room.status}).`);
     }
+
+    const serverNow = payload._ref_time instanceof Date ? payload._ref_time : new Date();
+    await assertPromo2Plus1Allowed(payload, client, serverNow);
 
     let bookingMode = 'regular';
     let billableMinutes = (payload.billable_minutes !== undefined && payload.billable_minutes !== null)
@@ -752,6 +757,9 @@ async function prepareRoomSession(req, res, payload) {
     if (roomRes.rowCount === 0) throw new Error('Ruangan tidak ditemukan.');
     const room = roomRes.rows[0];
     if (room.status !== 'available') throw new Error('Ruangan tidak tersedia untuk dibuat booking.');
+
+    const serverNow = payload._ref_time instanceof Date ? payload._ref_time : new Date();
+    await assertPromo2Plus1Allowed(payload, client, serverNow);
 
     let bookingMode = 'regular';
     let billableMinutes = (payload.billable_minutes !== undefined && payload.billable_minutes !== null)

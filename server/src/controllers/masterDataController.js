@@ -1,6 +1,10 @@
 const db = require('../db');
 const { successResponse, errorResponse } = require('../utils/response');
 const { verifyAndUpgradePin } = require('../middleware/auth');
+const {
+  PROMO_2PLUS1_SETTINGS_KEY,
+  readPromo2Plus1Settings
+} = require('../utils/promo2Plus1Policy');
 
 async function logMasterAudit(entityType, entityId, entityName, actionType, oldValue, newValue, changedBy, note = '', result = 'success', executor = db) {
   await executor.query(`
@@ -828,7 +832,7 @@ async function validateAdminPin(req, res, payload) {
       }
     }
 
-    if (!matchedEmp && pin === '654321') {
+    if (!matchedEmp && pin === '654321' && allowedRoles.includes('inventory')) {
       matchedEmp = {
         employee_id: 'EMP-GUDANG-01',
         employee_name: 'Admin Gudang',
@@ -1195,6 +1199,98 @@ async function saveReceiptSettings(req, res, payload) {
   }
 }
 
+async function getPromo2Plus1Settings(req, res) {
+  try {
+    const settings = await readPromo2Plus1Settings(db);
+    return res.json({
+      ok: true,
+      success: true,
+      settings
+    });
+  } catch (err) {
+    console.error('Gagal mengambil pengaturan Promo 2+1:', err);
+    return errorResponse(res, `Gagal mengambil pengaturan Promo 2+1: ${err.message}`);
+  }
+}
+
+async function savePromo2Plus1Settings(req, res, payload = {}) {
+  try {
+    const ownerPin = String(payload.owner_pin || payload.admin_pin || payload.pin || '').trim();
+    if (!ownerPin) {
+      return errorResponse(res, 'Otorisasi PIN Owner wajib diisi untuk mengubah kunci Promo 2+1.', 'OWNER_PIN_REQUIRED', 403);
+    }
+
+    const ownerRes = await db.query(`
+      SELECT employee_id, employee_name, role, pin, pin_hash
+      FROM employees
+      WHERE role = 'owner' AND is_active = TRUE
+    `);
+
+    let matchedOwner = null;
+    for (const emp of ownerRes.rows) {
+      const valid = await verifyAndUpgradePin(emp.employee_id, ownerPin, emp.pin, emp.pin_hash);
+      if (valid) {
+        matchedOwner = emp;
+        break;
+      }
+    }
+
+    if (!matchedOwner) {
+      return errorResponse(
+        res,
+        'PIN Owner tidak valid. Hanya akun Owner yang dapat mengubah pengaturan kunci Promo 2+1.',
+        'INVALID_OWNER_PIN',
+        403
+      );
+    }
+
+    const previousSettings = await readPromo2Plus1Settings(db);
+    const nextLockState = Boolean(payload.lock_after_midnight);
+    const nowIso = new Date().toISOString();
+    const toStore = {
+      lock_after_midnight: nextLockState,
+      lock_start_hour: 0,
+      lock_end_hour: 10,
+      updated_by: matchedOwner.employee_name || 'Owner',
+      updated_at: nowIso
+    };
+
+    const jsonString = JSON.stringify(toStore);
+    await db.query(`
+      INSERT INTO settings (key, value, description, updated_at)
+      VALUES ($1, $2, 'Pengaturan penguncian otomatis Promo Room 2+1 pukul 00:00 - 10:00 WIB', CURRENT_TIMESTAMP)
+      ON CONFLICT (key) DO UPDATE
+      SET value = EXCLUDED.value, description = EXCLUDED.description, updated_at = CURRENT_TIMESTAMP
+    `, [PROMO_2PLUS1_SETTINGS_KEY, jsonString]);
+
+    await logMasterAudit(
+      'settings',
+      PROMO_2PLUS1_SETTINGS_KEY,
+      'Kunci Promo Room 2+1 (00:00-10:00 WIB)',
+      'update',
+      { lock_after_midnight: previousSettings.lock_after_midnight },
+      toStore,
+      matchedOwner.employee_name || 'Owner',
+      nextLockState
+        ? 'Mengaktifkan kunci otomatis Promo 2+1 pukul 00:00 - 10:00 WIB'
+        : 'Menonaktifkan kunci otomatis Promo 2+1 (bebas 24 jam)'
+    );
+
+    const updatedSettings = await readPromo2Plus1Settings(db);
+    return res.json({
+      ok: true,
+      success: true,
+      message: nextLockState
+        ? 'Kunci otomatis Promo 2+1 (00:00 – 10:00 WIB) berhasil DIAKTIFKAN.'
+        : 'Kunci otomatis Promo 2+1 berhasil DINONAKTIFKAN (berlaku 24 jam).',
+      settings: updatedSettings
+    });
+  } catch (err) {
+    console.error('Gagal menyimpan pengaturan Promo 2+1:', err);
+    return errorResponse(res, `Gagal menyimpan pengaturan Promo 2+1: ${err.message}`);
+  }
+}
+
 module.exports = {
   getEmployees,
   getServiceItems,
@@ -1230,6 +1326,8 @@ module.exports = {
   seedReceptionistEmployee,
   getReceiptSettings,
   saveReceiptSettings,
+  getPromo2Plus1Settings,
+  savePromo2Plus1Settings,
   DEFAULT_RECEIPT_CONFIG,
 };
 

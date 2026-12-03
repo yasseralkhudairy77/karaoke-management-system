@@ -1021,6 +1021,111 @@ let tvControlLogFilterRoom = "";
 let tvControlLogPage = 1;
 let tvGuideOpen = false;
 const TV_CONTROL_LOG_PAGE_SIZE = 10;
+
+let promo2Plus1Settings = {
+  lock_after_midnight: true,
+  lock_start_hour: 0,
+  lock_end_hour: 10,
+  updated_by: "Sistem (Default)",
+  updated_at: "",
+};
+let serverClockOffsetMs = 0;
+let isSavingPromo2Plus1Settings = false;
+let lastObservedPromo2Plus1LockState = null;
+
+function syncPromo2Plus1StateFromServer(rawSettings) {
+  if (!rawSettings || typeof rawSettings !== "object") return;
+  promo2Plus1Settings = {
+    lock_after_midnight: rawSettings.lock_after_midnight !== false,
+    lock_start_hour: 0,
+    lock_end_hour: 10,
+    updated_by: String(rawSettings.updated_by || "Sistem (Default)"),
+    updated_at: String(rawSettings.updated_at || ""),
+  };
+  if (rawSettings.server_time_iso) {
+    const srvMs = new Date(rawSettings.server_time_iso).getTime();
+    if (Number.isFinite(srvMs)) {
+      serverClockOffsetMs = srvMs - Date.now();
+    }
+  }
+}
+
+function getJakartaHourNow() {
+  const authoritativeMs = Date.now() + serverClockOffsetMs;
+  const jakartaMs = authoritativeMs + (7 * 60 * 60 * 1000);
+  return new Date(jakartaMs).getUTCHours();
+}
+
+function isPromo2Plus1CurrentlyLocked() {
+  if (promo2Plus1Settings.lock_after_midnight === false) {
+    return false;
+  }
+  const hourWib = getJakartaHourNow();
+  return hourWib >= 0 && hourWib < 10;
+}
+
+async function loadPromo2Plus1Settings() {
+  if (!API_BASE_URL.trim()) return;
+  try {
+    const response = await fetch(buildApiUrl("getPromo2Plus1Settings"), { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data && data.ok && data.settings) {
+      syncPromo2Plus1StateFromServer(data.settings);
+    }
+  } catch (err) {
+    console.warn("Gagal memuat pengaturan Promo 2+1:", err);
+  }
+}
+
+function promptTogglePromo2Plus1MidnightLock() {
+  if (isSavingPromo2Plus1Settings) return;
+  const currentlyEnabled = promo2Plus1Settings.lock_after_midnight !== false;
+  const nextState = !currentlyEnabled;
+
+  openAdminPinModal({
+    title: nextState
+      ? "Aktifkan Kunci Promo 2+1 Tengah Malam"
+      : "Nonaktifkan Kunci Promo 2+1 (Buka 24 Jam)",
+    message: nextState
+      ? "Masukkan PIN Owner untuk MENGAKTIFKAN penguncian otomatis Promo Room 2+1 pada pukul 00:00 – 10:00 WIB."
+      : "Masukkan PIN Owner untuk MENONAKTIFKAN penguncian otomatis (Promo Room 2+1 akan bisa dipilih 24 jam penuh).",
+    requestedAction: "toggle_promo_2plus1_lock",
+    requiredRole: "owner",
+    validatePin: true,
+    forcePrompt: true,
+    onSuccess: async (_authResult, pin) => {
+      isSavingPromo2Plus1Settings = true;
+      renderRooms();
+      try {
+        const result = await postApiAction({
+          action: "savePromo2Plus1Settings",
+          lock_after_midnight: nextState,
+          owner_pin: pin,
+        });
+        if (!result || !result.ok) {
+          throw new Error(result?.message || result?.error || "Gagal menyimpan pengaturan kunci Promo 2+1.");
+        }
+        if (result.settings) {
+          syncPromo2Plus1StateFromServer(result.settings);
+        } else {
+          promo2Plus1Settings.lock_after_midnight = nextState;
+        }
+        showInlineNotice(
+          result.message || (nextState
+            ? "Kunci otomatis Promo 2+1 (00:00 – 10:00 WIB) diaktifkan."
+            : "Kunci otomatis Promo 2+1 dinonaktifkan (berlaku 24 jam)."),
+          "success"
+        );
+      } catch (err) {
+        showInlineNotice(err?.message || "Gagal memperbarui pengaturan Promo 2+1.", "error");
+      } finally {
+        isSavingPromo2Plus1Settings = false;
+        renderRooms();
+      }
+    },
+  });
+}
 const DEFAULT_RECEIPT_CONFIG = {
   business_name: "Happy Song Karaoke",
   logo_text: "HAPPY SONG",
@@ -1435,6 +1540,10 @@ async function fetchRoomsFromApi() {
 
   if (!data || data.ok !== true || !Array.isArray(data.rooms)) {
     throw new Error("API response is invalid.");
+  }
+
+  if (data.promo_2plus1_settings) {
+    syncPromo2Plus1StateFromServer(data.promo_2plus1_settings);
   }
 
   return data.rooms;
@@ -2067,6 +2176,7 @@ async function loadSettingsTabData(options = {}) {
   await Promise.all([
     loadSettingsData(options),
     loadMasterDataAuditLogs(options),
+    loadPromo2Plus1Settings(),
   ]);
 }
 
@@ -11442,29 +11552,32 @@ function createDurationSelectionElement(room) {
       options.appendChild(button);
     });
 
-    // Tombol Cepat Promo: Beli 2 Jam Gratis 1 Jam (Total 3 Jam)
+    // Tombol Cepat Promo: Beli 2 Jam Gratis 1 Jam (Total 3 Jam) — otomatis terkunci 00:00-10:00 WIB saat kebijakan aktif
+    const promoLockedNow = isPromo2Plus1CurrentlyLocked();
+    lastObservedPromo2Plus1LockState = promoLockedNow;
+
     const promoButton = document.createElement("button");
-    promoButton.className = "duration-option-button duration-promo-2plus1";
+    promoButton.className = promoLockedNow
+      ? "duration-option-button duration-promo-2plus1 is-locked"
+      : "duration-option-button duration-promo-2plus1";
     promoButton.type = "button";
-    promoButton.dataset.action = "prepare-room-session-duration";
     promoButton.dataset.roomId = room.room_id;
     promoButton.dataset.durationMinutes = "180";
     promoButton.dataset.billableMinutes = "120";
     promoButton.dataset.promoNote = "PROMO 2+1 (Bayar 2 Jam Gratis 1 Jam)";
-    promoButton.disabled = isPreparingRoomSession;
-    promoButton.style.gridColumn = "1 / -1";
-    promoButton.style.padding = "10px 8px";
-    promoButton.style.background = "linear-gradient(135deg, #b45309, #d97706)";
-    promoButton.style.color = "#ffffff";
-    promoButton.style.fontWeight = "bold";
-    promoButton.style.fontSize = "13px";
-    promoButton.style.border = "1px solid #f59e0b";
-    promoButton.style.borderRadius = "var(--radius-sm, 6px)";
-    promoButton.style.boxShadow = "0 2px 8px rgba(217, 119, 6, 0.35)";
-    promoButton.style.cursor = "pointer";
-    promoButton.innerHTML = isPreparingRoomSession
-      ? "Menyiapkan Promo..."
-      : `🎁 <strong>PROMO: 2 Jam + 1 Jam Free</strong> (3 Jam)`;
+
+    if (promoLockedNow) {
+      promoButton.disabled = true;
+      promoButton.setAttribute("aria-disabled", "true");
+      promoButton.title = "Promo Room 2+1 dikunci otomatis pada pukul 00:00 – 10:00 WIB";
+      promoButton.innerHTML = `🔒 <strong>PROMO 2+1 Terkunci</strong> (00:00 – 10:00 WIB)`;
+    } else {
+      promoButton.dataset.action = "prepare-room-session-duration";
+      promoButton.disabled = isPreparingRoomSession;
+      promoButton.innerHTML = isPreparingRoomSession
+        ? "Menyiapkan Promo..."
+        : `🎁 <strong>PROMO: 2 Jam + 1 Jam Free</strong> (3 Jam)`;
+    }
     options.appendChild(promoButton);
 
     const custom = document.createElement("div");
@@ -24650,6 +24763,80 @@ function getActiveSettingsSectionElement() {
   return createRoomSettingsSection();
 }
 
+function createPromo2Plus1PolicyCard() {
+  const lockEnabled = promo2Plus1Settings.lock_after_midnight !== false;
+  const lockedRightNow = isPromo2Plus1CurrentlyLocked();
+  lastObservedPromo2Plus1LockState = lockedRightNow;
+
+  const card = document.createElement("div");
+  card.className = "promo-2plus1-policy-card";
+
+  const info = document.createElement("div");
+  info.className = "promo-2plus1-policy-info";
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "promo-2plus1-policy-title-row";
+
+  const title = document.createElement("h4");
+  title.className = "promo-2plus1-policy-title";
+  title.textContent = "Kunci Otomatis Promo Room 2+1 (00:00 – 10:00 WIB)";
+
+  const statusPill = document.createElement("span");
+  statusPill.className = lockEnabled
+    ? "promo-2plus1-status-pill is-enabled"
+    : "promo-2plus1-status-pill is-disabled";
+  statusPill.textContent = lockEnabled ? "Kunci Aktif" : "Nonaktif (Bebas 24 Jam)";
+
+  titleRow.append(title, statusPill);
+
+  const desc = document.createElement("p");
+  desc.className = "promo-2plus1-policy-desc";
+  desc.textContent = lockEnabled
+    ? "Tombol Promo 2+1 otomatis terkunci lewat pukul 24:00 malam hingga jam cut-off 10:00 pagi WIB untuk semua operator."
+    : "Penguncian jam tengah malam sedang dimatikan — tombol Promo 2+1 dapat dipilih kapan saja (24 jam).";
+
+  const meta = document.createElement("p");
+  meta.className = "promo-2plus1-policy-meta";
+  const liveWindowNote = lockEnabled
+    ? (lockedRightNow
+        ? "Status jam sekarang: Sedang Terkunci (00:00 – 10:00 WIB)"
+        : "Status jam sekarang: Terbuka (10:00 – 23:59 WIB)")
+    : "Status jam sekarang: Terbuka 24 Jam";
+  const updatedByNote = promo2Plus1Settings.updated_at && promo2Plus1Settings.updated_by
+    ? ` · Diperbarui oleh ${promo2Plus1Settings.updated_by}`
+    : "";
+  meta.textContent = `${liveWindowNote}${updatedByNote}`;
+
+  info.append(titleRow, desc, meta);
+
+  const toggleBtn = document.createElement("button");
+  toggleBtn.type = "button";
+  toggleBtn.className = "promo-2plus1-toggle-btn";
+  toggleBtn.dataset.action = "toggle-promo-2plus1-midnight-lock";
+  toggleBtn.setAttribute("role", "switch");
+  toggleBtn.setAttribute("aria-checked", String(lockEnabled));
+  toggleBtn.disabled = isSavingPromo2Plus1Settings;
+
+  const btnLabel = document.createElement("span");
+  btnLabel.textContent = isSavingPromo2Plus1Settings
+    ? "Menyimpan..."
+    : (lockEnabled ? "🔑 Matikan (PIN Owner)" : "🔑 Aktifkan (PIN Owner)");
+
+  const track = document.createElement("span");
+  track.className = lockEnabled
+    ? "promo-2plus1-switch-track is-on"
+    : "promo-2plus1-switch-track";
+  track.setAttribute("aria-hidden", "true");
+
+  const thumb = document.createElement("span");
+  thumb.className = "promo-2plus1-switch-thumb";
+  track.appendChild(thumb);
+
+  toggleBtn.append(btnLabel, track);
+  card.append(info, toggleBtn);
+  return card;
+}
+
 function createRoomSettingsSection() {
   const query = settingsRoomSearchQuery.trim().toLowerCase();
   const filteredRooms = query
@@ -24669,12 +24856,18 @@ function createRoomSettingsSection() {
     createMasterActionButton("room", room),
   ]);
 
+  const controlsContainer = document.createElement("div");
+  controlsContainer.append(
+    createPromo2Plus1PolicyCard(),
+    createSettingsSearchControl("Cari Ruangan", settingsRoomSearchQuery, "filter-settings-room", "Cari nama room, ID, status, atau TV")
+  );
+
   return createSettingsSection(
     "Pengaturan Ruangan",
-    "Kelola data master room tanpa mengubah waktu sesi aktif.",
+    "Kelola data master room dan kebijakan promo tanpa mengubah waktu sesi aktif.",
     "room",
     createMasterTable(["ID", "Room", "Tarif/Jam", "TV", "Status", "Aksi"], rows, "Room tidak ditemukan.", "settingsRooms"),
-    createSettingsSearchControl("Cari Ruangan", settingsRoomSearchQuery, "filter-settings-room", "Cari nama room, ID, status, atau TV")
+    controlsContainer
   );
 }
 
@@ -38958,6 +39151,11 @@ async function handleRoomAction(event) {
     return;
   }
 
+  if (action === "toggle-promo-2plus1-midnight-lock") {
+    promptTogglePromo2Plus1MidnightLock();
+    return;
+  }
+
   if (action === "refresh-settings-data") {
     await loadSettingsTabData({ force: true });
     return;
@@ -40342,9 +40540,19 @@ async function handleRoomAction(event) {
 
   if (action === "prepare-room-session-duration") {
     const roomId = button.dataset.roomId || "";
+    const durationVal = Number(button.dataset.durationMinutes);
     const billableMinutes = button.dataset.billableMinutes ? Number(button.dataset.billableMinutes) : null;
     const promoNote = button.dataset.promoNote || "";
-    await prepareRoomSession(roomId, Number(button.dataset.durationMinutes), customerNameInput, "", billableMinutes, promoNote);
+    const isPromo2Plus1Attempt = Boolean(
+      promoNote.toUpperCase().includes("2+1") ||
+      (billableMinutes !== null && Number.isFinite(durationVal) && durationVal > billableMinutes)
+    );
+    if (isPromo2Plus1Attempt && isPromo2Plus1CurrentlyLocked()) {
+      showInlineNotice("Promo Room 2+1 tidak berlaku pada pukul 00:00 – 10:00 WIB (sedang dikunci otomatis).", "error");
+      renderRooms();
+      return;
+    }
+    await prepareRoomSession(roomId, durationVal, customerNameInput, "", billableMinutes, promoNote);
     customerNameInput = "";
     delete selectedLcIdsForRoom[roomId];
     delete selectedLcDurationsForRoom[roomId];
@@ -41297,7 +41505,15 @@ window.addEventListener("focus", () => {
 
 // Jalankan silent refresh setiap 10 detik jika tidak sedang sibuk
 setInterval(async () => {
-  if (!isOperatorLoggedIn() || activeDashboardTab !== "rooms") {
+  if (!isOperatorLoggedIn()) {
+    return;
+  }
+  const currentPromoLock = isPromo2Plus1CurrentlyLocked();
+  if (lastObservedPromo2Plus1LockState !== null && lastObservedPromo2Plus1LockState !== currentPromoLock) {
+    lastObservedPromo2Plus1LockState = currentPromoLock;
+    renderRooms();
+  }
+  if (activeDashboardTab !== "rooms") {
     return;
   }
   if (isUserBusy()) {
