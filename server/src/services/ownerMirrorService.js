@@ -247,6 +247,10 @@ async function buildFnbSoldSummary(transactions) {
   }
 
   const items = Array.from(grouped.values())
+    .map(item => ({
+      ...item,
+      unit_price: item.quantity > 0 ? Math.round(item.revenue / item.quantity) : 0
+    }))
     .sort((a, b) => (b.revenue - a.revenue) || (b.quantity - a.quantity) || a.menu_name.localeCompare(b.menu_name));
 
   return {
@@ -464,16 +468,26 @@ function getInventoryStockStatus(stockQty, minStock) {
 
 async function buildInventorySnapshot() {
   const result = await db.query(`
-    SELECT stock_item_id, stock_item_name, category, unit, stock_qty, min_stock, status, updated_at
-    FROM inventory
-    WHERE (status = 'active' OR status IS NULL OR status = '')
-    ORDER BY category ASC, stock_item_name ASC
+    SELECT i.stock_item_id, i.stock_item_name, i.category, i.unit, i.stock_qty, i.min_stock, i.status, i.updated_at,
+           m.menu_id, m.price AS selling_price
+    FROM inventory i
+    LEFT JOIN LATERAL (
+      SELECT menu_id, price
+      FROM menu
+      WHERE (stock_item_id = i.stock_item_id OR menu_id = i.stock_item_id)
+        AND (status = 'active' OR status IS NULL OR status = '')
+      ORDER BY CASE WHEN stock_item_id = i.stock_item_id THEN 0 ELSE 1 END, updated_at DESC NULLS LAST
+      LIMIT 1
+    ) m ON true
+    WHERE (i.status = 'active' OR i.status IS NULL OR i.status = '')
+    ORDER BY i.stock_item_name ASC, i.category ASC
   `);
 
   const items = result.rows.map(row => {
     const stockQty = Number(row.stock_qty || 0);
     const minStock = Number(row.min_stock || 0);
     const category = String(row.category || 'General').trim() || 'General';
+    const hasPrice = row.selling_price !== null && row.selling_price !== undefined;
     return {
       stock_item_id: row.stock_item_id,
       stock_item_name: row.stock_item_name,
@@ -481,6 +495,8 @@ async function buildInventorySnapshot() {
       unit: row.unit || 'pcs',
       stock_qty: stockQty,
       min_stock: minStock,
+      menu_id: row.menu_id || '',
+      selling_price: hasPrice ? Number(row.selling_price) : null,
       status: row.status || 'active',
       stock_status: getInventoryStockStatus(stockQty, minStock),
       updated_at: iso(row.updated_at)
@@ -2069,6 +2085,116 @@ async function getLocalMonthlyHistory(anchorDateStr, activeAnalytics = null, act
   }
 }
 
+async function enrichSnapshotPricesForCloud(payload = {}, sourceId = 'happy-song-local') {
+  const fnbSummary = payload.fnb_sold_summary && typeof payload.fnb_sold_summary === 'object'
+    ? { ...payload.fnb_sold_summary }
+    : { total_qty: 0, total_revenue: 0, unique_items: 0, order_count: 0, items: [] };
+  const rawFnbItems = Array.isArray(fnbSummary.items)
+    ? fnbSummary.items
+    : (Array.isArray(payload.fnb_sold_items) ? payload.fnb_sold_items : []);
+
+  const enrichedFnbItems = rawFnbItems.map(item => {
+    const qty = Number(item?.quantity || item?.quantity_sold || 0);
+    const rev = Number(item?.revenue || 0);
+    const explicitUnit = Number(item?.unit_price);
+    const unitPrice = Number.isFinite(explicitUnit) && explicitUnit > 0
+      ? explicitUnit
+      : (qty > 0 ? Math.round(rev / qty) : 0);
+    return { ...item, unit_price: unitPrice };
+  });
+  fnbSummary.items = enrichedFnbItems;
+
+  const rawInvItems = Array.isArray(payload.inventory_items) ? payload.inventory_items : [];
+  if (rawInvItems.length === 0) {
+    return {
+      fnb_sold_summary: fnbSummary,
+      fnb_sold_items: enrichedFnbItems,
+      inventory_items: rawInvItems
+    };
+  }
+
+  const missingAnyPrice = rawInvItems.some(i => i?.selling_price === undefined || i?.selling_price === null);
+  if (!missingAnyPrice) {
+    return {
+      fnb_sold_summary: fnbSummary,
+      fnb_sold_items: enrichedFnbItems,
+      inventory_items: rawInvItems
+    };
+  }
+
+  const priceById = new Map();
+  const priceByName = new Map();
+  const registerPrice = (id, name, price) => {
+    const numPrice = Number(price);
+    if (!Number.isFinite(numPrice) || numPrice <= 0) return;
+    const cleanId = String(id || '').trim().toLowerCase();
+    const cleanName = String(name || '').trim().toLowerCase();
+    if (cleanId && !priceById.has(cleanId)) priceById.set(cleanId, numPrice);
+    if (cleanName && !priceByName.has(cleanName)) priceByName.set(cleanName, numPrice);
+  };
+
+  for (const item of enrichedFnbItems) {
+    registerPrice(item.menu_id, item.menu_name, item.unit_price);
+  }
+  for (const trx of (Array.isArray(payload.transactions) ? payload.transactions : [])) {
+    for (const fi of (Array.isArray(trx.fnb_items) ? trx.fnb_items : [])) {
+      const p = Number(fi.unit_price || fi.price || (Number(fi.quantity) > 0 ? Math.round(Number(fi.subtotal || 0) / Number(fi.quantity)) : 0));
+      registerPrice(fi.menu_id, fi.menu_name, p);
+    }
+  }
+
+  try {
+    const [menuRowsRes, recentFnbRes] = await Promise.all([
+      db.query(`SELECT menu_id, stock_item_id, menu_name, price FROM menu WHERE price > 0`).catch(() => ({ rows: [] })),
+      db.query(`
+        SELECT payload_json->'fnb_sold_summary'->'items' AS fnb_items_json
+        FROM owner_mirror_snapshots
+        WHERE source_id = $1
+          AND period IN ('thismonth', 'lastmonth')
+          AND payload_json->'fnb_sold_summary'->'items' IS NOT NULL
+        ORDER BY received_at DESC, snapshot_id DESC
+        LIMIT 3
+      `, [sourceId]).catch(() => ({ rows: [] }))
+    ]);
+
+    for (const m of (menuRowsRes?.rows || [])) {
+      registerPrice(m.stock_item_id, m.menu_name, m.price);
+      registerPrice(m.menu_id, m.menu_name, m.price);
+    }
+    for (const r of (recentFnbRes?.rows || [])) {
+      const list = Array.isArray(r.fnb_items_json) ? r.fnb_items_json : [];
+      for (const item of list) {
+        const qty = Number(item?.quantity || 0);
+        const rev = Number(item?.revenue || 0);
+        const p = Number(item?.unit_price || (qty > 0 ? Math.round(rev / qty) : 0));
+        registerPrice(item?.menu_id, item?.menu_name, p);
+      }
+    }
+  } catch (_err) {
+    // Abaikan error lookup tambahan agar tidak mengganggu snapshot utama
+  }
+
+  const enrichedInventory = rawInvItems.map(item => {
+    if (item?.selling_price !== undefined && item?.selling_price !== null) {
+      return item;
+    }
+    const idKey = String(item?.stock_item_id || '').trim().toLowerCase();
+    const menuIdKey = String(item?.menu_id || '').trim().toLowerCase();
+    const nameKey = String(item?.stock_item_name || '').trim().toLowerCase();
+    const foundPrice = priceById.get(idKey) ?? priceById.get(menuIdKey) ?? priceByName.get(nameKey) ?? null;
+    return {
+      ...item,
+      selling_price: foundPrice
+    };
+  });
+
+  return {
+    fnb_sold_summary: fnbSummary,
+    fnb_sold_items: enrichedFnbItems,
+    inventory_items: enrichedInventory
+  };
+}
+
 async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', options = {}) {
   const period = options.period || '';
   const hasPeriodFilter = Boolean(period || options.start_date || options.end_date);
@@ -2291,16 +2417,22 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
 
   const resolvedPeriod = period || storedPeriod || 'latest';
   const anchorDateStr = formatOperationalDateKey(payload.operational_date_end || row.operational_date_end || range?.endDate) || formatOperationalDateKey(new Date());
-  const cloudMonthly = await getCloudMonthlyHistory(
-    sourceId,
-    anchorDateStr,
-    { ...payload, analytics },
-    resolvedPeriod,
-    12
-  );
+  const [cloudMonthly, cloudPricing] = await Promise.all([
+    getCloudMonthlyHistory(
+      sourceId,
+      anchorDateStr,
+      { ...payload, analytics },
+      resolvedPeriod,
+      12
+    ),
+    enrichSnapshotPricesForCloud(payload, sourceId)
+  ]);
 
   return {
     ...payload,
+    fnb_sold_summary: cloudPricing.fnb_sold_summary,
+    fnb_sold_items: cloudPricing.fnb_sold_items,
+    inventory_items: cloudPricing.inventory_items,
     fnb_physical_consumption: physicalConsumption,
     analytics,
     monthly_history: cloudMonthly.monthly_history,
@@ -2329,6 +2461,7 @@ module.exports = {
   getLastNMonthsWindow,
   computeMonthlyComparison,
   aggregateCloudMonthlyHistoryFromRows,
+  enrichSnapshotPricesForCloud,
   BASELINE_BUNDLE_BOMS,
   getActiveBundleRecipes
 };

@@ -1360,6 +1360,37 @@
       letter-spacing: 0.06em;
     }
 
+    th.th-sortable {
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s ease, background-color 0.15s ease;
+      border-radius: 6px 6px 0 0;
+    }
+
+    th.th-sortable:hover {
+      color: #fff7df;
+      background: rgba(242, 196, 91, 0.1);
+    }
+
+    th.th-sortable:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: -2px;
+    }
+
+    th.th-sortable.is-sorted {
+      color: #ffdf8a;
+      background: rgba(242, 196, 91, 0.14);
+      border-bottom-color: var(--gold);
+    }
+
+    .sort-indicator {
+      display: inline-block;
+      margin-left: 4px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      opacity: 0.9;
+    }
+
     /* Analytics Styles */
     .analytics-toolbar {
       display: flex;
@@ -2315,6 +2346,7 @@
     let inventoryCategoryFilter = "all";
     let inventoryStatusFilter = "all";
     let inventorySearchKeyword = "";
+    let inventorySortMode = "name_asc";
     let fnbPhysicalSearchKeyword = "";
     let analyticsChartMode = "hourly";
     let overviewChartMode = "daily";
@@ -2460,7 +2492,9 @@
           <table>
             <thead><tr>${headers.map(header => {
               const cls = [header.right ? "right" : "", header.cls || ""].filter(Boolean).join(" ");
-              return `<th${cls ? ` class="${cls}"` : ""}>${safe(header.label)}</th>`;
+              const attrs = header.attrs ? ` ${header.attrs}` : "";
+              const suffix = header.suffixHtml || "";
+              return `<th${cls ? ` class="${cls}"` : ""}${attrs}>${safe(header.label)}${suffix}</th>`;
             }).join("")}</tr></thead>
             <tbody>${rows.join("")}</tbody>
           </table>
@@ -4022,6 +4056,23 @@
         ? summary.categories
         : Array.from(new Set(allItems.map(item => String(item.category || "General").trim()).filter(Boolean))).sort();
 
+      const fnbPriceById = new Map();
+      const fnbPriceByName = new Map();
+      const fnbListForPrice = Array.isArray(snapshot.fnb_sold_summary?.items)
+        ? snapshot.fnb_sold_summary.items
+        : (Array.isArray(snapshot.fnb_sold_items) ? snapshot.fnb_sold_items : []);
+      for (const fi of fnbListForPrice) {
+        const q = Number(fi.quantity || 0);
+        const r = Number(fi.revenue || 0);
+        const p = Number(fi.unit_price || (q > 0 ? Math.round(r / q) : 0));
+        if (p > 0) {
+          const mid = String(fi.menu_id || "").trim().toLowerCase();
+          const mname = String(fi.menu_name || "").trim().toLowerCase();
+          if (mid && !fnbPriceById.has(mid)) fnbPriceById.set(mid, p);
+          if (mname && !fnbPriceByName.has(mname)) fnbPriceByName.set(mname, p);
+        }
+      }
+
       const filteredItems = allItems.filter(item => {
         if (inventoryCategoryFilter !== "all") {
           const itemCat = String(item.category || "General").trim().toLowerCase();
@@ -4039,6 +4090,20 @@
         }
         return true;
       });
+
+      const sortedItems = [...filteredItems].sort((a, b) => {
+        const nameCmp = String(a.stock_item_name || "").localeCompare(String(b.stock_item_name || ""), "id", { sensitivity: "base" });
+        if (inventorySortMode === "stock_asc") {
+          const diff = Number(a.stock_qty || 0) - Number(b.stock_qty || 0);
+          return diff !== 0 ? diff : nameCmp;
+        }
+        return nameCmp;
+      });
+
+      const isStockAsc = inventorySortMode === "stock_asc";
+      const sortStatusNote = isStockAsc
+        ? "Urutan: Sisa Stok Terendah (klik header Sisa Stok lagi untuk A–Z)"
+        : "Urutan: Nama Barang A–Z (klik Sisa Stok untuk urut stok terendah)";
 
       return `
         <section class="metrics">
@@ -4064,27 +4129,48 @@
               <option value="negative" ${inventoryStatusFilter === "negative" ? "selected" : ""}>🚨 Kritis / Minus</option>
               <option value="safe" ${inventoryStatusFilter === "safe" ? "selected" : ""}>✅ Stok Aman</option>
             </select>
-            <div class="small">Menampilkan ${formatNumber(filteredItems.length)} dari ${formatNumber(allItems.length)} item</div>
+            <div class="small">Menampilkan ${formatNumber(sortedItems.length)} dari ${formatNumber(allItems.length)} item · ${safe(sortStatusNote)}</div>
           </div>
           ${table(
             [
-              { label: "Nama Barang" },
+              { label: "No", cls: "col-no" },
+              {
+                label: "Nama Barang",
+                cls: `col-primary th-sortable ${!isStockAsc ? "is-sorted" : ""}`,
+                suffixHtml: `<span class="sort-indicator">${!isStockAsc ? "A-Z" : ""}</span>`,
+                attrs: `data-inventory-sort="name_asc" tabindex="0" role="button" title="Urutkan berdasarkan Nama Barang A-Z"`
+              },
               { label: "Kategori" },
-              { label: "Sisa Stok", right: true },
+              { label: "Harga", right: true },
+              {
+                label: "Sisa Stok",
+                right: true,
+                cls: `th-sortable ${isStockAsc ? "is-sorted" : ""}`,
+                suffixHtml: `<span class="sort-indicator">${isStockAsc ? "↑" : "↕"}</span>`,
+                attrs: `data-inventory-sort="toggle-stock" tabindex="0" role="button" title="${isStockAsc ? "Klik untuk kembali ke urutan Nama Barang A-Z" : "Klik untuk mengurutkan dari Sisa Stok paling rendah"}"`
+              },
               { label: "Min. Stok", right: true },
               { label: "Satuan" },
               { label: "Status" },
             ],
-            filteredItems.map(item => {
+            sortedItems.map((item, idx) => {
               const tone = item.stock_status === "negative" ? "negative" : item.stock_status === "low" ? "low" : "safe";
               const label = item.stock_status === "negative" ? "MINUS" : item.stock_status === "low" ? "MENIPIS" : "AMAN";
+              const rawItemPrice = Number(item.selling_price || 0);
+              const fallbackPrice = fnbPriceById.get(String(item.stock_item_id || "").trim().toLowerCase())
+                || fnbPriceById.get(String(item.menu_id || "").trim().toLowerCase())
+                || fnbPriceByName.get(String(item.stock_item_name || "").trim().toLowerCase())
+                || 0;
+              const itemPrice = rawItemPrice > 0 ? rawItemPrice : fallbackPrice;
               return `
                 <tr>
-                  <td>
+                  <td class="col-no">${idx + 1}</td>
+                  <td class="col-primary">
                     <strong>${safe(item.stock_item_name || "-")}</strong>
                     <div class="small muted">${safe(item.stock_item_id || "-")}</div>
                   </td>
                   <td>${safe(item.category || "General")}</td>
+                  <td class="right">${itemPrice > 0 ? formatCurrency(itemPrice) : '<span class="muted">-</span>'}</td>
                   <td class="right"><span class="stock-qty-val ${tone}">${formatNumber(item.stock_qty)}</span></td>
                   <td class="right">${formatNumber(item.min_stock)}</td>
                   <td>${safe(item.unit || "pcs")}</td>
@@ -4258,19 +4344,28 @@
           <h2>F&B Terjual</h2>
           ${table(
             [
-              { label: "Menu" },
+              { label: "No", cls: "col-no" },
+              { label: "Menu", cls: "col-primary" },
               { label: "Kategori" },
+              { label: "Harga Satuan", right: true },
               { label: "Qty", right: true },
               { label: "Omzet", right: true },
             ],
-            items.map(item => `
-              <tr>
-                <td>${safe(item.menu_name || item.menu_id || "-")}</td>
-                <td>${safe(item.category || "-")}</td>
-                <td class="right">${formatNumber(item.quantity)}</td>
-                <td class="right">${formatCurrency(item.revenue)}</td>
-              </tr>
-            `),
+            items.map((item, idx) => {
+              const qty = Number(item.quantity || 0);
+              const rev = Number(item.revenue || 0);
+              const unitPrice = Number(item.unit_price || (qty > 0 ? Math.round(rev / qty) : 0));
+              return `
+                <tr>
+                  <td class="col-no">${idx + 1}</td>
+                  <td class="col-primary">${safe(item.menu_name || item.menu_id || "-")}</td>
+                  <td>${safe(item.category || "-")}</td>
+                  <td class="right">${unitPrice > 0 ? formatCurrency(unitPrice) : '<span class="muted">-</span>'}</td>
+                  <td class="right">${formatNumber(qty)}</td>
+                  <td class="right"><strong>${formatCurrency(rev)}</strong></td>
+                </tr>
+              `;
+            }),
             "Belum ada F&B terjual pada periode ini."
           )}
         </section>
@@ -4563,10 +4658,30 @@
         renderContent();
         return;
       }
+
+      const invSortBtn = event.target.closest("[data-inventory-sort]");
+      if (invSortBtn) {
+        const reqSort = invSortBtn.dataset.inventorySort;
+        inventorySortMode = reqSort === "name_asc"
+          ? "name_asc"
+          : (inventorySortMode === "stock_asc" ? "name_asc" : "stock_asc");
+        renderContent();
+        return;
+      }
     });
 
     document.getElementById("content").addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
+        const invSortBtn = event.target.closest("[data-inventory-sort]");
+        if (invSortBtn) {
+          event.preventDefault();
+          const reqSort = invSortBtn.dataset.inventorySort;
+          inventorySortMode = reqSort === "name_asc"
+            ? "name_asc"
+            : (inventorySortMode === "stock_asc" ? "name_asc" : "stock_asc");
+          renderContent();
+          return;
+        }
         const jumpBtn = event.target.closest("[data-go-to-tab]");
         if (jumpBtn) {
           event.preventDefault();

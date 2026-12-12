@@ -2,13 +2,14 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const db = require('../src/db');
-const { buildOwnerMirrorSnapshot } = require('../src/services/ownerMirrorService');
+const { buildOwnerMirrorSnapshot, enrichSnapshotPricesForCloud } = require('../src/services/ownerMirrorService');
 
 async function runTests() {
   console.log('🧪 Running Owner Mirror Inventory Tab & Category Filter Tests...');
 
   await testOwnerHtmlStructure();
   await testBuildOwnerMirrorSnapshotIncludesInventory();
+  await testEnrichSnapshotPricesForCloud();
 
   console.log('✅ ALL Owner Mirror Inventory Tab Tests PASSED SUCCESSFULLY!');
 }
@@ -40,14 +41,19 @@ async function testOwnerHtmlStructure() {
   assert.ok(html.includes('id="inventoryStatusFilter"'), 'Dropdown filter status stok wajib ada');
   assert.ok(html.includes('id="inventorySearch"'), 'Kotak live search inventori wajib ada');
 
-  // 4. Verifikasi CSS pendukung
+  // 4. Verifikasi CSS pendukung & Fitur No Urut, Sortir A-Z / Sisa Stok Terendah, Harga Stok, dan Harga Satuan F&B
   assert.ok(html.includes('.filter-bar'), 'CSS .filter-bar wajib ada');
   assert.ok(html.includes('.search-input'), 'CSS .search-input wajib ada');
   assert.ok(html.includes('.select-filter'), 'CSS .select-filter wajib ada');
   assert.ok(html.includes('.negative'), 'CSS class .negative wajib ada');
   assert.ok(html.includes('.low'), 'CSS class .low wajib ada');
+  assert.ok(html.includes('let inventorySortMode = "name_asc";'), 'Default sort menu Stok wajib A-Z (name_asc)');
+  assert.ok(html.includes('data-inventory-sort="toggle-stock"'), 'Header Sisa Stok wajib bisa diklik untuk toggle urutan terendah <-> A-Z');
+  assert.ok(html.includes('th.th-sortable'), 'CSS .th-sortable wajib tersedia untuk kolom Sisa Stok');
+  assert.ok(html.includes('{ label: "Harga", right: true }'), 'Tabel Stok wajib menampilkan kolom Harga');
+  assert.ok(html.includes('{ label: "Harga Satuan", right: true }'), 'Tabel F&B Terjual wajib menampilkan kolom Harga Satuan');
 
-  console.log('  ✓ Struktur owner.html terverifikasi: Tab Stok berada di sebelah Transaksi dengan filter kategori, status, dan search');
+  console.log('  ✓ Struktur owner.html terverifikasi: Tab Stok ber-No urut, sort A-Z <-> Sisa Stok, Harga Stok & Harga Satuan F&B');
 }
 
 async function testBuildOwnerMirrorSnapshotIncludesInventory() {
@@ -98,6 +104,8 @@ async function testBuildOwnerMirrorSnapshotIncludesInventory() {
               unit: 'botol',
               stock_qty: 48,
               min_stock: 20,
+              selling_price: 25000,
+              menu_id: 'BEV-AQUA-600',
               status: 'active',
               updated_at: new Date()
             },
@@ -150,6 +158,7 @@ async function testBuildOwnerMirrorSnapshotIncludesInventory() {
     const aqua = items.find(i => i.stock_item_id === 'BEV-AQUA-600');
     assert.ok(aqua);
     assert.strictEqual(aqua.stock_status, 'safe');
+    assert.strictEqual(aqua.selling_price, 25000, 'Harga jual menu tertaut wajib terbawa ke snapshot stok');
 
     const surya = items.find(i => i.stock_item_id === 'CIG-SURYA-16');
     assert.ok(surya);
@@ -159,7 +168,32 @@ async function testBuildOwnerMirrorSnapshotIncludesInventory() {
     assert.ok(kacang);
     assert.strictEqual(kacang.stock_status, 'negative');
 
-    console.log('  ✓ buildOwnerMirrorSnapshot berhasil menyertakan data inventori, kalkulasi status aman/menipis/kritis, dan list kategori');
+    console.log('  ✓ buildOwnerMirrorSnapshot berhasil menyertakan data inventori, harga jual, status stok, dan kategori');
+  } finally {
+    db.query = originalQuery;
+  }
+}
+
+async function testEnrichSnapshotPricesForCloud() {
+  const originalQuery = db.query;
+  try {
+    db.query = async () => ({ rowCount: 0, rows: [] });
+    const enriched = await enrichSnapshotPricesForCloud({
+      inventory_items: [
+        { stock_item_id: 'MENU-032', stock_item_name: 'Captain Morgan', stock_qty: 5 },
+        { stock_item_id: 'RAW-ICE', stock_item_name: 'Es Batu', stock_qty: 10 }
+      ],
+      fnb_sold_summary: {
+        items: [
+          { menu_id: 'MENU-032', menu_name: 'Captain Morgan', quantity: 7, revenue: 3850000 }
+        ]
+      }
+    });
+
+    assert.strictEqual(enriched.fnb_sold_summary.items[0].unit_price, 550000, 'Harga satuan F&B harus terhitung 3.850.000 / 7 = 550.000');
+    assert.strictEqual(enriched.inventory_items[0].selling_price, 550000, 'Stok Captain Morgan wajib mendapat fallback harga dari penjualan F&B');
+    assert.strictEqual(enriched.inventory_items[1].selling_price, null, 'Item bahan baku tanpa harga tetap null');
+    console.log('  ✓ enrichSnapshotPricesForCloud berhasil memperkaya harga satuan F&B dan harga stok');
   } finally {
     db.query = originalQuery;
   }
