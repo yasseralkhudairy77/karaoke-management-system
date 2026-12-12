@@ -2047,6 +2047,17 @@
       }
     }
 
+    th.col-no, td.col-no {
+      width: 40px;
+      min-width: 36px;
+      text-align: center;
+      color: var(--muted);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+
     @media (max-width: 768px) {
       .table-scroll-hint {
         display: flex;
@@ -2057,8 +2068,9 @@
       .table-scroll-wrap.is-wide-table table .trx-id-code {
         white-space: nowrap;
       }
-      .table-scroll-wrap.is-wide-table table th:first-child,
-      .table-scroll-wrap.is-wide-table table td:first-child {
+      .table-scroll-wrap.is-wide-table table th:first-child:not(.col-no),
+      .table-scroll-wrap.is-wide-table table td:first-child:not(.col-no),
+      .table-scroll-wrap.is-wide-table table .col-primary {
         min-width: 185px;
       }
     }
@@ -2424,7 +2436,10 @@
         ${isWideTable ? `<div class="table-scroll-hint" aria-hidden="true">↔ Geser tabel ke samping untuk melihat semua kolom</div>` : ""}
         <div class="table-scroll-wrap${isWideTable ? " is-wide-table" : ""}">
           <table>
-            <thead><tr>${headers.map(header => `<th class="${header.right ? "right" : ""}">${safe(header.label)}</th>`).join("")}</tr></thead>
+            <thead><tr>${headers.map(header => {
+              const cls = [header.right ? "right" : "", header.cls || ""].filter(Boolean).join(" ");
+              return `<th${cls ? ` class="${cls}"` : ""}>${safe(header.label)}</th>`;
+            }).join("")}</tr></thead>
             <tbody>${rows.join("")}</tbody>
           </table>
         </div>
@@ -3864,7 +3879,8 @@
           ${summaryBarHtml}
           ${table(
             [
-              { label: "ID / Room" },
+              { label: "No", cls: "col-no" },
+              { label: "ID / Room", cls: "col-primary" },
               { label: "Status" },
               { label: "Metode" },
               { label: "Room", right: true },
@@ -3874,7 +3890,7 @@
               { label: "Komisi (5%)", right: true },
               { label: "Net Omzet", right: true },
             ],
-            filteredTransactions.map(trx => {
+            filteredTransactions.map((trx, idx) => {
               const comm = trx.sales_commission || null;
               const commAmount = Number(trx.sales_commission_amount !== undefined
                 ? trx.sales_commission_amount
@@ -3902,7 +3918,8 @@
 
               return `
                 <tr class="trx-clickable-row" data-trx-id="${safe(trx.transaction_id)}" tabindex="0" role="button" aria-label="Lihat rincian transaksi ${safe(trx.transaction_id)}" title="Klik untuk melihat rincian transaksi ${safe(trx.transaction_id)}">
-                  <td>
+                  <td class="col-no">${idx + 1}</td>
+                  <td class="col-primary">
                     <div class="trx-id-row">
                       <span class="trx-id-code">${safe(trx.transaction_id || "-")}</span>
                       <span class="trx-view-btn" aria-hidden="true">Rincian ›</span>
@@ -4236,9 +4253,9 @@
           </div>
           ${table(
               [
-                { label: "No" },
+                { label: "No", cls: "col-no" },
                 { label: "Kode SKU" },
-                { label: "Nama Barang Fisik" },
+                { label: "Nama Barang Fisik", cls: "col-primary" },
                 { label: "Kategori" },
                 { label: "Satuan" },
                 { label: "Terjual Satuan", right: true },
@@ -4254,9 +4271,9 @@
                 const stockTone = stock <= 0 ? "negative" : (stock <= 5 ? "low" : "safe");
                 return `
                   <tr>
-                    <td style="color: var(--muted);">${idx + 1}</td>
+                    <td class="col-no">${idx + 1}</td>
                     <td><strong>${safe(item.stock_item_id || "-")}</strong></td>
-                    <td><strong>${safe(item.stock_item_name || "-")}</strong></td>
+                    <td class="col-primary"><strong>${safe(item.stock_item_name || "-")}</strong></td>
                     <td>${safe(item.category || "General")}</td>
                     <td>${safe(item.unit || "pcs")}</td>
                     <td class="right">${formatNumber(alaCarte)}</td>

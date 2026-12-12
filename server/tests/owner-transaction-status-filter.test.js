@@ -240,7 +240,13 @@ function testOwnerTransactionStatusFilter() {
     ownerHtmlContent.includes('.status-card { text-align: left; min-width: 0; width: 100%; }'),
     'Tombol periode, tab, dan status card wajib rapi di mobile tanpa meluber'
   );
-  console.log('  ✓ Perbaikan Mobile-Friendly (.table-scroll-wrap, anti-overflow, tombol periode & tab rapi) terverifikasi');
+  assert(
+    ownerHtmlContent.includes('{ label: "No", cls: "col-no" }') &&
+    ownerHtmlContent.includes('filteredTransactions.map((trx, idx)') &&
+    ownerHtmlContent.includes('<td class="col-no">${idx + 1}</td>'),
+    'Tabel transaksi wajib memiliki kolom nomor urut (No) sebelum ID / Room yang mengikuti hasil filter'
+  );
+  console.log('  ✓ Perbaikan Mobile-Friendly (.table-scroll-wrap, kolom No urut, anti-overflow, tombol periode & tab rapi) terverifikasi');
 
   // 10. Simulasi logika filter transaksi dan filter ruangan
   const mockTransactions = [
