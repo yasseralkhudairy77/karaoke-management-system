@@ -2235,6 +2235,7 @@
             <button type="button" class="chip-btn" data-preset="yesterday">Kemarin</button>
             <button type="button" class="chip-btn" data-preset="last7days">7 Hari</button>
             <button type="button" class="chip-btn" data-preset="thismonth">Bulan Ini</button>
+            <button type="button" class="chip-btn" data-preset="lastmonth">Bulan Lalu</button>
           </div>
         </div>
       </div>
@@ -2274,6 +2275,7 @@
       { key: "yesterday", label: "Kemarin" },
       { key: "last7days", label: "7 Hari" },
       { key: "thismonth", label: "Bulan Ini" },
+      { key: "lastmonth", label: "Bulan Lalu" },
       { key: "custom", label: "Pilih Tanggal" },
     ];
     const TABS = [
@@ -2695,7 +2697,7 @@
 
         // Susun badge pembanding patokan Bulan Lalu (Apple-to-Apple)
         let comp = snapshot.monthly_comparison || null;
-        if (!comp && snapshot.period === 'thismonth' && snapshot.analytics?.kpi?.totalRevenue?.compare > 0) {
+        if (!comp && (snapshot.period === 'thismonth' || snapshot.period === 'lastmonth') && snapshot.analytics?.kpi?.totalRevenue?.compare > 0) {
           const kpiRev = snapshot.analytics.kpi.totalRevenue;
           const cur = Number(kpiRev.current || 0);
           const prev = Number(kpiRev.compare || 0);
@@ -2709,6 +2711,8 @@
           };
         }
 
+        const isViewingLastMonth = snapshot.period === 'lastmonth';
+
         if (comp && Number(comp.compare || 0) > 0 && comp.delta_percent !== null && comp.delta_percent !== undefined) {
           const delta = Number(comp.delta_percent);
           const diff = Number(comp.diff ?? (Number(comp.current || 0) - Number(comp.compare || 0)));
@@ -2720,6 +2724,9 @@
           const diffCompact = formatCompactCurrency(Math.abs(diff));
           const deltaText = `${sign}${delta.toFixed(1).replace('.', ',')}%`;
           const diffText = diffCompact ? ` (${diffSign}Rp ${diffCompact})` : '';
+          const compareTargetLabel = isViewingLastMonth
+            ? (comp.compare_ym ? formatMonthLabel(comp.compare_ym, 'short') : 'Bulan Sebelumnya')
+            : 'Bulan Lalu';
           const appleNote = comp.mode === 'apple_to_apple' && Number(comp.duration_days) > 0
             ? `Pembanding setara ${comp.duration_days} hari (${formatCompactCurrency(comp.current)} vs ${formatCompactCurrency(comp.compare)})`
             : `Perbandingan ${formatMonthLabel(comp.current_ym, 'short')} vs ${formatMonthLabel(comp.compare_ym, 'short')}`;
@@ -2727,7 +2734,7 @@
           compareBadgeHtml = `
             <div class="overview-chart-compare-row">
               <span class="overview-compare-badge ${badgeTone}" title="${safe(appleNote)}">
-                ${arrow} ${deltaText}${diffText} vs Bulan Lalu
+                ${arrow} ${deltaText}${diffText} vs ${safe(compareTargetLabel)}
               </span>
               <span class="overview-compare-meta">${safe(appleNote)}</span>
             </div>
@@ -2737,12 +2744,20 @@
         const hasOlder = months.some(m => !m.isCurrent && !m.isPrev);
         const hasPrev = months.some(m => m.isPrev);
         const hasPartial = months.some(m => m.isPartial);
+        const curMonthObj = months.find(m => m.isCurrent);
+        const prevMonthObj = months.find(m => m.isPrev);
         if (hasPrev || hasPartial) {
+          const prevLegendLabel = isViewingLastMonth && prevMonthObj
+            ? `Pembanding (${formatMonthLabel(prevMonthObj.ym, 'short')})`
+            : 'Bulan Lalu (Patokan)';
+          const curLegendLabel = isViewingLastMonth && curMonthObj
+            ? `Bulan Dipilih (${formatMonthLabel(curMonthObj.ym, 'short')})`
+            : 'Bulan Ini';
           legendHtml = `
             <div class="overview-chart-legend">
               ${hasOlder ? '<span class="overview-legend-item"><span class="overview-legend-swatch swatch-older"></span>Bulan Sebelumnya</span>' : ''}
-              ${hasPrev ? '<span class="overview-legend-item"><span class="overview-legend-swatch swatch-prev"></span>Bulan Lalu (Patokan)</span>' : ''}
-              <span class="overview-legend-item"><span class="overview-legend-swatch swatch-current"></span>Bulan Ini</span>
+              ${hasPrev ? `<span class="overview-legend-item"><span class="overview-legend-swatch swatch-prev"></span>${safe(prevLegendLabel)}</span>` : ''}
+              <span class="overview-legend-item"><span class="overview-legend-swatch swatch-current"></span>${safe(curLegendLabel)}</span>
               ${hasPartial ? '<span class="overview-legend-item">* Bulan berjalan (belum penuh)</span>' : ''}
             </div>
           `;
@@ -4667,6 +4682,14 @@
         } else if (preset === "thismonth") {
           customStartDate = `${y}-${String(m).padStart(2, "0")}-01`;
           customEndDate = todayStr;
+        } else if (preset === "lastmonth") {
+          const firstPrev = new Date(Date.UTC(y, m - 2, 1));
+          const lastPrev = new Date(Date.UTC(y, m - 1, 0));
+          const py = firstPrev.getUTCFullYear();
+          const pm = String(firstPrev.getUTCMonth() + 1).padStart(2, "0");
+          const pd = String(lastPrev.getUTCDate()).padStart(2, "0");
+          customStartDate = `${py}-${pm}-01`;
+          customEndDate = `${py}-${pm}-${pd}`;
         }
 
         const sInput = document.getElementById("customStartDate");

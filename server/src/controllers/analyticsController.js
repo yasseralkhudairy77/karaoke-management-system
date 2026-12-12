@@ -81,6 +81,7 @@ async function computeOperationalAnalytics(options = {}) {
   let period = String(options.period || 'today').trim();
   if (period === 'this_week') period = 'last7days';
   if (period === 'this_month') period = 'thismonth';
+  if (period === 'last_month') period = 'lastmonth';
   const customStart = String(options.customStart || options.start_date || '').trim();
   const customEnd = String(options.customEnd || options.end_date || '').trim();
   const compareTo = String(options.compareTo || options.compare_to || 'previous_period').trim();

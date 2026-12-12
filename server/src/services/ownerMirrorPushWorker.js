@@ -6,7 +6,7 @@ let lastPushTime = null;
 let lastPushError = null;
 
 function getPushConfig() {
-  const periods = String(process.env.OWNER_MIRROR_PERIODS || process.env.OWNER_MIRROR_PERIOD || 'today,yesterday,last7days,thismonth')
+  const periods = String(process.env.OWNER_MIRROR_PERIODS || process.env.OWNER_MIRROR_PERIOD || 'today,yesterday,last7days,thismonth,lastmonth')
     .split(',')
     .map(period => period.trim())
     .filter(Boolean);

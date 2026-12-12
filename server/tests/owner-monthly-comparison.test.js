@@ -3,6 +3,9 @@ const fs = require('fs');
 const path = require('path');
 
 const {
+  getOperationalDateRange
+} = require('../src/utils/operationalDate');
+const {
   getLastNMonthsWindow,
   aggregateCloudMonthlyHistoryFromRows,
   computeMonthlyComparison
@@ -199,14 +202,23 @@ function runMonthlyComparisonTests() {
   assert.strictEqual(inheritedResult.monthly_history[0].ym, '2026-08');
   console.log('  ✓ Pembatasan rolling 12 bulan terakhir, pewarisan data lokal, dan perlindungan retensi terverifikasi');
 
-  // 4b. Uji perlindungan retensi period='thismonth' di ownerMirrorService.js
+  // 4b. Uji perlindungan retensi period='thismonth'/'lastmonth' di ownerMirrorService.js
   const serviceSrc = fs.readFileSync(path.join(__dirname, '../src/services/ownerMirrorService.js'), 'utf8');
   assert(
     serviceSrc.includes("OWNER_MIRROR_MONTHLY_RETENTION_DAYS") &&
-    serviceSrc.includes("COALESCE(period, '') <> 'thismonth'") &&
+    serviceSrc.includes("COALESCE(period, '') NOT IN ('thismonth', 'lastmonth')") &&
     serviceSrc.includes('old_monthly_ranked'),
-    'saveOwnerMirrorSnapshot wajib melindungi snapshot period=thismonth dari pembersihan 45 hari'
+    'saveOwnerMirrorSnapshot wajib melindungi snapshot period=thismonth/lastmonth dari pembersihan 45 hari'
   );
+
+  // 4c. Uji rentang tanggal operasional periode Bulan Lalu (lastmonth)
+  const rangeNov = getOperationalDateRange('lastmonth', '', '', new Date('2026-12-12T19:00:00+07:00'));
+  assert.deepStrictEqual(rangeNov, { startDate: '2026-11-01', endDate: '2026-11-30' }, 'Desember -> Bulan Lalu harus 1 s/d 30 Nov');
+  const rangeDecPrevYear = getOperationalDateRange('lastmonth', '', '', new Date('2026-01-15T14:00:00+07:00'));
+  assert.deepStrictEqual(rangeDecPrevYear, { startDate: '2025-12-01', endDate: '2025-12-31' }, 'Januari -> Bulan Lalu harus 1 s/d 31 Des tahun lalu');
+  const rangeLeapFeb = getOperationalDateRange('last_month', '', '', new Date('2024-03-05T14:00:00+07:00'));
+  assert.deepStrictEqual(rangeLeapFeb, { startDate: '2024-02-01', endDate: '2024-02-29' }, 'Maret 2024 -> Bulan Lalu harus 1 s/d 29 Feb (kabisat)');
+  console.log('  ✓ Perhitungan rentang tanggal periode Bulan Lalu (rollover tahun & kabisat) terverifikasi');
 
   // 5. Uji UI di owner.html
   const ownerHtml = fs.readFileSync(path.join(__dirname, '../../owner.html'), 'utf8');
@@ -215,13 +227,16 @@ function runMonthlyComparisonTests() {
   assert(ownerHtml.includes('snapshot.monthly_comparison'), 'owner.html wajib membaca snapshot.monthly_comparison');
   assert(ownerHtml.includes('slice(-12)') && ownerHtml.includes('maks. 12 bulan'), 'owner.html wajib mendukung hingga 12 bulan terakhir');
   assert(ownerHtml.includes('monthly-many') && ownerHtml.includes('data-auto-scroll-end'), 'owner.html wajib mengaktifkan mode geser & auto-scroll akhir saat > 6 bulan di HP');
+  assert(ownerHtml.includes('{ key: "lastmonth", label: "Bulan Lalu" }') && ownerHtml.includes('data-preset="lastmonth"'),
+    'owner.html wajib memiliki tombol periode Bulan Lalu & pintasan custom Bulan Lalu');
   assert(ownerHtml.includes('overview-compare-badge'), 'owner.html wajib memuat styling & elemen .overview-compare-badge');
-  assert(ownerHtml.includes('vs Bulan Lalu'), 'owner.html wajib menampilkan label pembanding vs Bulan Lalu');
+  assert(ownerHtml.includes("const compareTargetLabel") && ownerHtml.includes("vs ${safe(compareTargetLabel)}"),
+    'owner.html wajib menampilkan label pembanding bulan secara dinamis (Bulan Lalu / bulan sebelumnya)');
   assert(ownerHtml.includes('month-current') && ownerHtml.includes('month-prev') && ownerHtml.includes('month-older'),
     'owner.html wajib memiliki hirarki warna batang bulanan (month-current, month-prev, month-older)');
   assert(ownerHtml.includes('overview-chart-legend'), 'owner.html wajib memuat legenda grafik bulanan');
   assert(!ownerHtml.includes('monthName.slice(0, 7)'), 'Bug pemotongan label 01-Nov- tidak boleh ada lagi');
-  console.log('  ✓ Komponen UI grafik 12-bulan, scroll HP, & badge pembanding di owner.html terverifikasi');
+  console.log('  ✓ Komponen UI grafik 12-bulan, tombol Bulan Lalu, scroll HP, & badge pembanding di owner.html terverifikasi');
 
   console.log('✅ SELURUH PENGUJIAN MULTI-BULAN & PEMBANDING BULAN LALU LULUS!\n');
 }

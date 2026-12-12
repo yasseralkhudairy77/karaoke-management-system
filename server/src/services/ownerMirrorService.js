@@ -965,17 +965,17 @@ async function saveOwnerMirrorSnapshot(snapshot, sourceId = 'happy-song-local') 
       WHERE source_id = $1
         AND (
           (
-            COALESCE(period, '') <> 'thismonth'
+            COALESCE(period, '') NOT IN ('thismonth', 'lastmonth')
             AND received_at < CURRENT_TIMESTAMP - ($2::int * INTERVAL '1 day')
           )
           OR (
-            COALESCE(period, '') = 'thismonth'
+            COALESCE(period, '') IN ('thismonth', 'lastmonth')
             AND COALESCE(operational_date_end, received_at::date) < (CURRENT_DATE - ($3::int * INTERVAL '1 day'))
           )
         )
     `, [sourceId, retentionDays, monthlyRetentionDays]);
 
-    // Untuk snapshot rekap bulanan (thismonth) yang usianya lewat retentionDays, simpan 1 snapshot terbaru per bulan kalender
+    // Untuk snapshot rekap bulanan (thismonth/lastmonth) yang usianya lewat retentionDays, simpan 1 snapshot terbaru per bulan kalender
     await client.query(`
       WITH old_monthly_ranked AS (
         SELECT
@@ -986,7 +986,7 @@ async function saveOwnerMirrorSnapshot(snapshot, sourceId = 'happy-song-local') 
           ) AS month_rank
         FROM owner_mirror_snapshots
         WHERE source_id = $1
-          AND period = 'thismonth'
+          AND period IN ('thismonth', 'lastmonth')
           AND received_at < CURRENT_TIMESTAMP - ($2::int * INTERVAL '1 day')
       )
       DELETE FROM owner_mirror_snapshots target
@@ -2120,11 +2120,32 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
     }
   }
 
-  // Dukungan cerdas Custom Date Range:
+  // Dukungan cerdas Bulan Lalu ('lastmonth'): jika tanggal akhir bulan lalu persis belum terkirim
+  // (misal kasir offline di tanggal terakhir bulan tsb), cari snapshot bulanan paling akhir di bulan lalu.
+  if (result.rowCount === 0 && (period === 'lastmonth' || period === 'last_month')) {
+    const partialLastMonth = await db.query(`
+      SELECT *
+      FROM owner_mirror_snapshots
+      WHERE source_id = $1
+        AND period IN ('lastmonth', 'thismonth')
+        AND operational_date_start >= $2::date
+        AND operational_date_end <= $3::date
+      ORDER BY operational_date_end DESC, received_at DESC, snapshot_id DESC
+      LIMIT 1
+    `, [sourceId, range.startDate, range.endDate]);
+
+    if (partialLastMonth.rowCount > 0) {
+      result = partialLastMonth;
+      isFallback = true;
+    }
+  }
+
+  // Dukungan cerdas Custom Date Range & Fallback Bulan Lalu dari gabungan snapshot harian:
   // Jika snapshot tanggal eksak belum ada, cari kumpulan snapshot harian dalam rentang tersebut dan gabungkan (merge)
   // PENTING: Hanya ambil snapshot harian murni (operational_date_start = operational_date_end)
   // agar TIDAK terjadi tumpang-tindih (double counting) dengan snapshot kumulatif seperti last7days / thismonth.
-  if (result.rowCount === 0 && period === 'custom') {
+  if (result.rowCount === 0 && (period === 'custom' || period === 'lastmonth' || period === 'last_month')) {
+    const targetPeriodLabel = (period === 'lastmonth' || period === 'last_month') ? 'lastmonth' : 'custom';
     const multiSnapshots = await db.query(`
       SELECT *
       FROM owner_mirror_snapshots
@@ -2149,7 +2170,7 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
         result = { rowCount: 1, rows: rowsToMerge };
       } else {
         const mergedPayload = mergeOwnerMirrorPayloads(rowsToMerge.map(r => r.payload_json || {}), range);
-        const cloudMonthlyMerged = await getCloudMonthlyHistory(sourceId, range.endDate, mergedPayload, 'custom', 12);
+        const cloudMonthlyMerged = await getCloudMonthlyHistory(sourceId, range.endDate, mergedPayload, targetPeriodLabel, 12);
         return {
           ...mergedPayload,
           monthly_history: cloudMonthlyMerged.monthly_history,
@@ -2157,9 +2178,9 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
           mode: 'cloud_latest_snapshot',
           source_id: sourceId,
           has_snapshot: true,
-          is_fallback: false,
-          period: 'custom',
-          snapshot_period: 'merged_custom',
+          is_fallback: targetPeriodLabel === 'lastmonth',
+          period: targetPeriodLabel,
+          snapshot_period: targetPeriodLabel === 'lastmonth' ? 'merged_lastmonth' : 'merged_custom',
           cloud_snapshot_id: rowsToMerge[0].snapshot_id,
           cloud_received_at: iso(rowsToMerge[0].received_at),
           cloud_received_at_wib: toJakartaIsoString(rowsToMerge[0].received_at)
@@ -2182,7 +2203,7 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
       const row = enclosingSnapshots.rows[0];
       const payload = row.payload_json || {};
       const filteredPayload = filterOwnerMirrorPayloadByDateRange(payload, range);
-      const cloudMonthlyFiltered = await getCloudMonthlyHistory(sourceId, range.endDate, filteredPayload, 'custom', 12);
+      const cloudMonthlyFiltered = await getCloudMonthlyHistory(sourceId, range.endDate, filteredPayload, targetPeriodLabel, 12);
       return {
         ...filteredPayload,
         monthly_history: cloudMonthlyFiltered.monthly_history,
@@ -2191,8 +2212,8 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
         source_id: sourceId,
         has_snapshot: true,
         is_fallback: true,
-        period: 'custom',
-        snapshot_period: row.period || 'custom',
+        period: targetPeriodLabel,
+        snapshot_period: row.period || targetPeriodLabel,
         cloud_snapshot_id: row.snapshot_id,
         cloud_received_at: iso(row.received_at),
         cloud_received_at_wib: toJakartaIsoString(row.received_at)

@@ -106,6 +106,15 @@ function getOperationalDateRange(period, startDate, endDate, refDate = new Date(
     return { startDate: sStr, endDate: currentOpDate };
   }
 
+  if (period === 'lastmonth' || period === 'last_month') {
+    const firstOfPrevMonth = new Date(Date.UTC(cYear, cMonth - 2, 1));
+    const lastOfPrevMonth = new Date(Date.UTC(cYear, cMonth - 1, 0));
+    const yyyy = String(firstOfPrevMonth.getUTCFullYear()).padStart(4, '0');
+    const mm = String(firstOfPrevMonth.getUTCMonth() + 1).padStart(2, '0');
+    const lastDd = String(lastOfPrevMonth.getUTCDate()).padStart(2, '0');
+    return { startDate: `${yyyy}-${mm}-01`, endDate: `${yyyy}-${mm}-${lastDd}` };
+  }
+
   if (period === 'all') {
     return { startDate: '1970-01-01', endDate: '2099-12-31' };
   }
