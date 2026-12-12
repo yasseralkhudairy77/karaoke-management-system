@@ -1848,6 +1848,26 @@
       max-width: 76px;
     }
 
+    .overview-bar-chart.monthly-bars.monthly-many {
+      gap: 10px;
+    }
+
+    .overview-bar-chart.monthly-bars.monthly-many .analytics-bar-col {
+      max-width: 72px;
+    }
+
+    @media (max-width: 768px) {
+      .overview-bar-chart.monthly-bars.monthly-many {
+        justify-content: flex-start;
+        min-width: max-content;
+        gap: 10px;
+      }
+      .overview-bar-chart.monthly-bars.monthly-many .analytics-bar-col {
+        flex: 0 0 54px;
+        min-width: 54px;
+      }
+    }
+
     .analytics-bar-fill.month-older {
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
     }
@@ -2558,6 +2578,7 @@
       let chartSubtitle = "";
       let isScrollable = false;
       let isMonthlyMode = false;
+      let isMonthlyMany = false;
       let compareBadgeHtml = "";
       let legendHtml = "";
 
@@ -2604,7 +2625,7 @@
         });
       } else if (overviewChartMode === "monthly") {
         isMonthlyMode = true;
-        const rawHistory = Array.isArray(snapshot.monthly_history) ? snapshot.monthly_history.slice(-6) : [];
+        const rawHistory = Array.isArray(snapshot.monthly_history) ? snapshot.monthly_history.slice(-12) : [];
         let months = [];
 
         if (rawHistory.length > 0) {
@@ -2632,7 +2653,7 @@
             m.trx += Number(item.trx_count ?? item.sessions ?? item.currentSessions ?? 0);
             m.hours += Number(item.daily_room_hours ?? item.room_hours ?? item.currentRoomHours ?? 0);
           });
-          months = Array.from(monthMap.values()).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-6);
+          months = Array.from(monthMap.values()).sort((a, b) => a.ym.localeCompare(b.ym)).slice(-12);
           if (months.length > 0) {
             months[months.length - 1].isCurrent = true;
             if (months.length >= 2) months[months.length - 2].isPrev = true;
@@ -2647,8 +2668,9 @@
           }
         }
 
+        isMonthlyMany = months.length > 6;
         chartSubtitle = months.length > 1
-          ? `Tren ${months.length} bulan terakhir (maks. 6 bulan)`
+          ? `Tren ${months.length} bulan terakhir (maks. 12 bulan)`
           : "Performa total omzet bulanan";
 
         const maxRev = Math.max(1, ...months.map(m => m.rev));
@@ -2782,8 +2804,8 @@
             </div>
           </div>
           ${compareBadgeHtml}
-          <div class="overview-chart-scroll-wrapper">
-            <div class="overview-bar-chart ${isScrollable ? 'scrollable' : ''} ${isMonthlyMode ? 'monthly-bars' : ''}">
+          <div class="overview-chart-scroll-wrapper" ${isMonthlyMany ? 'data-auto-scroll-end="true"' : ''}>
+            <div class="overview-bar-chart ${isScrollable ? 'scrollable' : ''} ${isMonthlyMode ? 'monthly-bars' : ''} ${isMonthlyMany ? 'monthly-many' : ''}">
               ${barsHtml}
             </div>
           </div>
@@ -4386,6 +4408,10 @@
         closing: renderClosing,
       };
       content.innerHTML = (renderers[activeTab] || renderOverview)(currentSnapshot);
+      const autoScrollChart = content.querySelector('.overview-chart-scroll-wrapper[data-auto-scroll-end="true"]');
+      if (autoScrollChart && autoScrollChart.scrollWidth > autoScrollChart.clientWidth) {
+        autoScrollChart.scrollLeft = autoScrollChart.scrollWidth;
+      }
     }
 
     function updateSnapshotHeader(snapshot) {

@@ -159,9 +159,16 @@ function runMonthlyComparisonTests() {
   assert.strictEqual(midResult.monthly_comparison.delta_percent, 20, '120jt vs 100jt harus +20%');
   console.log('  ✓ Logika tengah bulan (is_partial & Apple-to-Apple 10 hari vs 10 hari) terverifikasi');
 
-  // 4. Uji pembatasan maksimal 6 bulan
-  const eightMonthsRows = [
-    '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'
+  // 4. Uji jendela 12 bulan default & pembatasan maksimal 12 bulan (14 bulan -> 12 bulan terakhir)
+  const win12 = getLastNMonthsWindow('2026-12-12');
+  assert.strictEqual(win12.months.length, 12, 'Default jendela getLastNMonthsWindow wajib 12 bulan');
+  assert.strictEqual(win12.months[0], '2026-01');
+  assert.strictEqual(win12.months[11], '2026-12');
+
+  const fourteenMonthsRows = [
+    '2025-10', '2025-11', '2025-12',
+    '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06',
+    '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'
   ].map((ym, idx) => ({
     snapshot_id: 500 + idx,
     period: 'thismonth',
@@ -170,24 +177,51 @@ function runMonthlyComparisonTests() {
     summary_json: { paid_revenue: (idx + 1) * 50000000, paid_transactions: 50 }
   }));
 
-  const cappedResult = aggregateCloudMonthlyHistoryFromRows(eightMonthsRows, '2026-11-30', null, 'thismonth', 6);
-  assert.strictEqual(cappedResult.monthly_history.length, 6, 'Riwayat bulanan wajib dibatasi maksimal 6 bulan terakhir');
-  assert.strictEqual(cappedResult.monthly_history[0].ym, '2026-06');
-  assert.strictEqual(cappedResult.monthly_history[5].ym, '2026-11');
-  console.log('  ✓ Pembatasan rolling 6 bulan terakhir (maksimal 6 batang) terverifikasi');
+  const cappedResult = aggregateCloudMonthlyHistoryFromRows(fourteenMonthsRows, '2026-11-30', null, 'thismonth');
+  assert.strictEqual(cappedResult.monthly_history.length, 12, 'Riwayat bulanan wajib dibatasi maksimal 12 bulan terakhir');
+  assert.strictEqual(cappedResult.monthly_history[0].ym, '2025-12');
+  assert.strictEqual(cappedResult.monthly_history[11].ym, '2026-11');
+
+  // Uji pewarisan monthly_history dari snapshot kasir lokal saat baris bulan lama tidak ada di cloud
+  const inheritedResult = aggregateCloudMonthlyHistoryFromRows(
+    [fourteenMonthsRows[13]],
+    '2026-11-30',
+    {
+      summary: { paid_revenue: 700000000, paid_transactions: 400 },
+      monthly_history: [
+        { ym: '2026-08', revenue: 300000000, transactions: 250, room_hours: 600 },
+        { ym: '2026-09', revenue: 350000000, transactions: 280, room_hours: 650 }
+      ]
+    },
+    'thismonth'
+  );
+  assert.strictEqual(inheritedResult.monthly_history.length, 3, 'Bulan lama dari payload lokal wajib ikut tergabung');
+  assert.strictEqual(inheritedResult.monthly_history[0].ym, '2026-08');
+  console.log('  ✓ Pembatasan rolling 12 bulan terakhir, pewarisan data lokal, dan perlindungan retensi terverifikasi');
+
+  // 4b. Uji perlindungan retensi period='thismonth' di ownerMirrorService.js
+  const serviceSrc = fs.readFileSync(path.join(__dirname, '../src/services/ownerMirrorService.js'), 'utf8');
+  assert(
+    serviceSrc.includes("OWNER_MIRROR_MONTHLY_RETENTION_DAYS") &&
+    serviceSrc.includes("COALESCE(period, '') <> 'thismonth'") &&
+    serviceSrc.includes('old_monthly_ranked'),
+    'saveOwnerMirrorSnapshot wajib melindungi snapshot period=thismonth dari pembersihan 45 hari'
+  );
 
   // 5. Uji UI di owner.html
   const ownerHtml = fs.readFileSync(path.join(__dirname, '../../owner.html'), 'utf8');
   assert(ownerHtml.includes('function formatMonthLabel'), 'owner.html wajib memiliki helper formatMonthLabel');
   assert(ownerHtml.includes('snapshot.monthly_history'), 'owner.html wajib membaca snapshot.monthly_history');
   assert(ownerHtml.includes('snapshot.monthly_comparison'), 'owner.html wajib membaca snapshot.monthly_comparison');
+  assert(ownerHtml.includes('slice(-12)') && ownerHtml.includes('maks. 12 bulan'), 'owner.html wajib mendukung hingga 12 bulan terakhir');
+  assert(ownerHtml.includes('monthly-many') && ownerHtml.includes('data-auto-scroll-end'), 'owner.html wajib mengaktifkan mode geser & auto-scroll akhir saat > 6 bulan di HP');
   assert(ownerHtml.includes('overview-compare-badge'), 'owner.html wajib memuat styling & elemen .overview-compare-badge');
   assert(ownerHtml.includes('vs Bulan Lalu'), 'owner.html wajib menampilkan label pembanding vs Bulan Lalu');
   assert(ownerHtml.includes('month-current') && ownerHtml.includes('month-prev') && ownerHtml.includes('month-older'),
     'owner.html wajib memiliki hirarki warna batang bulanan (month-current, month-prev, month-older)');
   assert(ownerHtml.includes('overview-chart-legend'), 'owner.html wajib memuat legenda grafik bulanan');
   assert(!ownerHtml.includes('monthName.slice(0, 7)'), 'Bug pemotongan label 01-Nov- tidak boleh ada lagi');
-  console.log('  ✓ Komponen UI grafik multi-bulan & badge pembanding di owner.html terverifikasi');
+  console.log('  ✓ Komponen UI grafik 12-bulan, scroll HP, & badge pembanding di owner.html terverifikasi');
 
   console.log('✅ SELURUH PENGUJIAN MULTI-BULAN & PEMBANDING BULAN LALU LULUS!\n');
 }

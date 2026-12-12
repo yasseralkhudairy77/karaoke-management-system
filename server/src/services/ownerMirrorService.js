@@ -829,7 +829,7 @@ async function buildOwnerMirrorSnapshot(options = {}) {
     updated_at: iso(closing.updated_at)
   }));
 
-  const localMonthly = await getLocalMonthlyHistory(endDate, analyticsData, period, 6);
+  const localMonthly = await getLocalMonthlyHistory(endDate, analyticsData, period, 12);
 
   return {
     mirror_version: 'owner-mirror-snapshot-v1',
@@ -959,10 +959,40 @@ async function saveOwnerMirrorSnapshot(snapshot, sourceId = 'happy-song-local') 
     `, [sourceId]);
 
     const retentionDays = Math.max(7, parseInt(process.env.OWNER_MIRROR_RETENTION_DAYS || '45', 10) || 45);
+    const monthlyRetentionDays = Math.max(366, parseInt(process.env.OWNER_MIRROR_MONTHLY_RETENTION_DAYS || '430', 10) || 430);
     const retention = await client.query(`
       DELETE FROM owner_mirror_snapshots
       WHERE source_id = $1
-        AND received_at < CURRENT_TIMESTAMP - ($2::int * INTERVAL '1 day')
+        AND (
+          (
+            COALESCE(period, '') <> 'thismonth'
+            AND received_at < CURRENT_TIMESTAMP - ($2::int * INTERVAL '1 day')
+          )
+          OR (
+            COALESCE(period, '') = 'thismonth'
+            AND COALESCE(operational_date_end, received_at::date) < (CURRENT_DATE - ($3::int * INTERVAL '1 day'))
+          )
+        )
+    `, [sourceId, retentionDays, monthlyRetentionDays]);
+
+    // Untuk snapshot rekap bulanan (thismonth) yang usianya lewat retentionDays, simpan 1 snapshot terbaru per bulan kalender
+    await client.query(`
+      WITH old_monthly_ranked AS (
+        SELECT
+          snapshot_id,
+          ROW_NUMBER() OVER (
+            PARTITION BY source_id, TO_CHAR(COALESCE(operational_date_start, received_at::date), 'YYYY-MM')
+            ORDER BY operational_date_end DESC NULLS LAST, received_at DESC, snapshot_id DESC
+          ) AS month_rank
+        FROM owner_mirror_snapshots
+        WHERE source_id = $1
+          AND period = 'thismonth'
+          AND received_at < CURRENT_TIMESTAMP - ($2::int * INTERVAL '1 day')
+      )
+      DELETE FROM owner_mirror_snapshots target
+      USING old_monthly_ranked r
+      WHERE target.snapshot_id = r.snapshot_id
+        AND r.month_rank > 1
     `, [sourceId, retentionDays]);
 
     await client.query('COMMIT');
@@ -1611,13 +1641,13 @@ function getInclusiveSpanDays(startStr, endStr) {
   return Math.floor((e - s) / 86400000) + 1;
 }
 
-function getLastNMonthsWindow(anchorDateStr, maxMonths = 6) {
+function getLastNMonthsWindow(anchorDateStr, maxMonths = 12) {
   const cleanAnchor = formatOperationalDateKey(anchorDateStr) || formatOperationalDateKey(new Date());
   const parts = cleanAnchor.split('-').map(Number);
   const anchorYear = parts[0] || new Date().getUTCFullYear();
   const anchorMonth = parts[1] || (new Date().getUTCMonth() + 1);
   const anchorDay = parts[2] || 1;
-  const count = Math.max(1, Number(maxMonths) || 6);
+  const count = Math.max(1, Number(maxMonths) || 12);
 
   const months = [];
   for (let offset = count - 1; offset >= 0; offset--) {
@@ -1644,7 +1674,7 @@ function getLastNMonthsWindow(anchorDateStr, maxMonths = 6) {
 }
 
 function computeMonthlyComparison(monthlyHistory, activeAnalytics, activePeriod, anchorDateStr, prevMonthDailyMap = null) {
-  const win = getLastNMonthsWindow(anchorDateStr, 6);
+  const win = getLastNMonthsWindow(anchorDateStr, 12);
   const kpiRev = activeAnalytics?.kpi?.totalRevenue;
   const kpiFilters = activeAnalytics?.filters || {};
 
@@ -1722,7 +1752,7 @@ function computeMonthlyComparison(monthlyHistory, activeAnalytics, activePeriod,
   };
 }
 
-function aggregateCloudMonthlyHistoryFromRows(rows, anchorDateStr, currentSnapshotPayload = null, activePeriod = '', maxMonths = 6) {
+function aggregateCloudMonthlyHistoryFromRows(rows, anchorDateStr, currentSnapshotPayload = null, activePeriod = '', maxMonths = 12) {
   const win = getLastNMonthsWindow(anchorDateStr, maxMonths);
   const allowedMonths = new Set(win.months);
   const dailyByMonth = new Map();
@@ -1867,6 +1897,35 @@ function aggregateCloudMonthlyHistoryFromRows(rows, anchorDateStr, currentSnapsh
     });
   }
 
+  // Wariskan bulan lama yang belum ada di tabel snapshot dari monthly_history bawaan kasir lokal
+  const payloadMonthly = Array.isArray(currentSnapshotPayload?.monthly_history)
+    ? currentSnapshotPayload.monthly_history
+    : [];
+  if (payloadMonthly.length > 0) {
+    const existingYms = new Set(history.map(h => h.ym));
+    for (const pm of payloadMonthly) {
+      const ym = String(pm?.ym || '').trim();
+      if (!ym || !allowedMonths.has(ym) || existingYms.has(ym)) continue;
+      const rev = money(pm.revenue);
+      const trx = Number(pm.transactions || 0);
+      if (rev <= 0 && trx <= 0) continue;
+      history.push({
+        ym,
+        revenue: rev,
+        transactions: trx,
+        room_hours: Math.round(Number(pm.room_hours || 0) * 10) / 10,
+        start_date: pm.start_date || `${ym}-01`,
+        end_date: pm.end_date || `${ym}-28`,
+        days_covered: Number(pm.days_covered || 0),
+        is_partial: ym === win.anchorYm ? Boolean(pm.is_partial) : false,
+        is_current_month: ym === win.anchorYm,
+        is_previous_month: ym === win.prevYm
+      });
+      existingYms.add(ym);
+    }
+    history.sort((a, b) => a.ym.localeCompare(b.ym));
+  }
+
   // Fallback jika bulan lalu belum punya baris snapshot sendiri tapi tersedia dari analytics.kpi.totalRevenue.compare
   const hasPrev = history.some(h => h.ym === win.prevYm);
   const kpiRev = currentSnapshotPayload?.analytics?.kpi?.totalRevenue;
@@ -1902,7 +1961,7 @@ function aggregateCloudMonthlyHistoryFromRows(rows, anchorDateStr, currentSnapsh
   };
 }
 
-async function getCloudMonthlyHistory(sourceId, anchorDateStr, currentSnapshotPayload = null, activePeriod = '', maxMonths = 6) {
+async function getCloudMonthlyHistory(sourceId, anchorDateStr, currentSnapshotPayload = null, activePeriod = '', maxMonths = 12) {
   try {
     const win = getLastNMonthsWindow(anchorDateStr, maxMonths);
     const rowsRes = await db.query(`
@@ -1937,7 +1996,7 @@ async function getCloudMonthlyHistory(sourceId, anchorDateStr, currentSnapshotPa
   }
 }
 
-async function getLocalMonthlyHistory(anchorDateStr, activeAnalytics = null, activePeriod = '', maxMonths = 6) {
+async function getLocalMonthlyHistory(anchorDateStr, activeAnalytics = null, activePeriod = '', maxMonths = 12) {
   try {
     const win = getLastNMonthsWindow(anchorDateStr, maxMonths);
     const res = await db.query(`
@@ -2090,7 +2149,7 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
         result = { rowCount: 1, rows: rowsToMerge };
       } else {
         const mergedPayload = mergeOwnerMirrorPayloads(rowsToMerge.map(r => r.payload_json || {}), range);
-        const cloudMonthlyMerged = await getCloudMonthlyHistory(sourceId, range.endDate, mergedPayload, 'custom', 6);
+        const cloudMonthlyMerged = await getCloudMonthlyHistory(sourceId, range.endDate, mergedPayload, 'custom', 12);
         return {
           ...mergedPayload,
           monthly_history: cloudMonthlyMerged.monthly_history,
@@ -2123,7 +2182,7 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
       const row = enclosingSnapshots.rows[0];
       const payload = row.payload_json || {};
       const filteredPayload = filterOwnerMirrorPayloadByDateRange(payload, range);
-      const cloudMonthlyFiltered = await getCloudMonthlyHistory(sourceId, range.endDate, filteredPayload, 'custom', 6);
+      const cloudMonthlyFiltered = await getCloudMonthlyHistory(sourceId, range.endDate, filteredPayload, 'custom', 12);
       return {
         ...filteredPayload,
         monthly_history: cloudMonthlyFiltered.monthly_history,
@@ -2143,7 +2202,7 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
 
   if (result.rowCount === 0) {
     const emptyAnchorDate = range?.endDate || formatOperationalDateKey(new Date());
-    const cloudMonthlyEmpty = await getCloudMonthlyHistory(sourceId, emptyAnchorDate, null, period || 'latest', 6);
+    const cloudMonthlyEmpty = await getCloudMonthlyHistory(sourceId, emptyAnchorDate, null, period || 'latest', 12);
     return {
       mirror_version: 'owner-mirror-cloud-empty-v1',
       mode: 'cloud_latest_snapshot',
@@ -2216,7 +2275,7 @@ async function getLatestOwnerMirrorSnapshot(sourceId = 'happy-song-local', optio
     anchorDateStr,
     { ...payload, analytics },
     resolvedPeriod,
-    6
+    12
   );
 
   return {

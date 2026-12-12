@@ -14,25 +14,28 @@ async function runOwnerMirrorRolloverTests() {
 
   try {
     db.query = async (sql, params) => {
-      capturedSql = sql;
-      capturedParams = params;
-      const [, , startDate, endDate] = params;
-      return {
-        rowCount: 1,
-        rows: [{
-          snapshot_id: 9870,
-          source_id: 'happy-song-local',
-          period: 'today',
-          received_at: new Date('2026-08-18T05:20:48+07:00'),
-          payload_json: {
-            mirror_version: 'owner-mirror-snapshot-v1',
+      if (/CASE WHEN period = \$2/i.test(sql)) {
+        capturedSql = sql;
+        capturedParams = params;
+        const [, , startDate, endDate] = params;
+        return {
+          rowCount: 1,
+          rows: [{
+            snapshot_id: 9870,
+            source_id: 'happy-song-local',
             period: 'today',
-            operational_date_start: startDate,
-            operational_date_end: endDate,
-            summary: { total_transactions: 7 }
-          }
-        }]
-      };
+            received_at: new Date('2026-08-18T05:20:48+07:00'),
+            payload_json: {
+              mirror_version: 'owner-mirror-snapshot-v1',
+              period: 'today',
+              operational_date_start: startDate,
+              operational_date_end: endDate,
+              summary: { total_transactions: 7 }
+            }
+          }]
+        };
+      }
+      return { rowCount: 0, rows: [] };
     };
 
     const snapshot = await getLatestOwnerMirrorSnapshot('happy-song-local', { period: 'yesterday' });
