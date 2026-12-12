@@ -247,7 +247,16 @@ function testOwnerTransactionStatusFilter() {
     /renderLc[\s\S]*\{ label: "No", cls: "col-no" \}[\s\S]*items\.map\(\(item, idx\)/.test(ownerHtmlContent),
     'Tabel transaksi dan LC Performance wajib memiliki kolom nomor urut (No)'
   );
-  console.log('  ✓ Perbaikan Mobile-Friendly (.table-scroll-wrap, kolom No urut, anti-overflow, tombol periode & tab rapi) terverifikasi');
+  assert(
+    ownerHtmlContent.includes('.table-scroll-wrap.is-freeze-header') &&
+    ownerHtmlContent.includes('position: sticky;') &&
+    /renderTransactions[\s\S]*\{ freezeHeader: true \}/.test(ownerHtmlContent) &&
+    /renderInventory[\s\S]*\{ freezeHeader: true \}/.test(ownerHtmlContent) &&
+    /renderFnb[\s\S]*\{ freezeHeader: true \}/.test(ownerHtmlContent) &&
+    /renderLc[\s\S]*\{ freezeHeader: true \}/.test(ownerHtmlContent),
+    'Menu Transaksi, Stok, F&B Terjual, dan LC Performance wajib mendukung freeze panes header'
+  );
+  console.log('  ✓ Perbaikan Mobile-Friendly, kolom No urut, dan Freeze Panes Header terverifikasi');
 
   // 10. Simulasi logika filter transaksi dan filter ruangan
   const mockTransactions = [
