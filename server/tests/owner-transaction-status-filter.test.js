@@ -221,6 +221,27 @@ function testOwnerTransactionStatusFilter() {
   );
   console.log('  ✓ Fitur Kartu Ruangan Berwarna Kasir, Bahasa Indonesia, dan Filter Status Ruangan terverifikasi');
 
+  // 9b. Validasi Mobile Responsive Containment & Scrollable Table Wrapper (Opsi B)
+  assert(
+    ownerHtmlContent.includes('overflow-x: clip;') &&
+    ownerHtmlContent.includes('.table-scroll-wrap') &&
+    ownerHtmlContent.includes('overflow-x: auto;'),
+    'owner.html wajib membungkus tabel dengan .table-scroll-wrap dan mengunci overflow halaman'
+  );
+  assert(
+    ownerHtmlContent.includes('is-wide-table') &&
+    ownerHtmlContent.includes('table-scroll-hint') &&
+    ownerHtmlContent.includes('Geser tabel ke samping'),
+    'Tabel lebar wajib menampilkan petunjuk geser pada layar mobile'
+  );
+  assert(
+    ownerHtmlContent.includes('.periods button, .tab-button') &&
+    ownerHtmlContent.includes('white-space: nowrap;') &&
+    ownerHtmlContent.includes('.status-card { text-align: left; min-width: 0; width: 100%; }'),
+    'Tombol periode, tab, dan status card wajib rapi di mobile tanpa meluber'
+  );
+  console.log('  ✓ Perbaikan Mobile-Friendly (.table-scroll-wrap, anti-overflow, tombol periode & tab rapi) terverifikasi');
+
   // 10. Simulasi logika filter transaksi dan filter ruangan
   const mockTransactions = [
     { transaction_id: "TRX-001", room_name: "VIP 1", payment_status: "paid", grand_total: 250000 },
