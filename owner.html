@@ -4439,19 +4439,21 @@
           <h2>LC Performance</h2>
           ${table(
             [
+              { label: "No", cls: "col-no" },
               { label: "LC" },
               { label: "Room" },
               { label: "Sesi", right: true },
               { label: "Durasi", right: true },
               { label: "Fee", right: true },
             ],
-            items.map(item => `
+            items.map((item, idx) => `
               <tr>
-                <td>${safe(item.lc_name || item.lc_id || "-")}</td>
+                <td class="col-no">${idx + 1}</td>
+                <td><strong>${safe(item.lc_name || item.lc_id || "-")}</strong></td>
                 <td>${safe((item.rooms || []).join(", ") || "-")}</td>
                 <td class="right">${formatNumber(item.session_count)}</td>
                 <td class="right">${formatDuration(item.total_duration_minutes)}</td>
-                <td class="right">${formatCurrency(item.total_fee)}</td>
+                <td class="right"><strong>${formatCurrency(item.total_fee)}</strong></td>
               </tr>
             `),
             "Belum ada LC perform pada periode ini."

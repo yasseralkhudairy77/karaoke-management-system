@@ -243,8 +243,9 @@ function testOwnerTransactionStatusFilter() {
   assert(
     ownerHtmlContent.includes('{ label: "No", cls: "col-no" }') &&
     ownerHtmlContent.includes('filteredTransactions.map((trx, idx)') &&
-    ownerHtmlContent.includes('<td class="col-no">${idx + 1}</td>'),
-    'Tabel transaksi wajib memiliki kolom nomor urut (No) sebelum ID / Room yang mengikuti hasil filter'
+    ownerHtmlContent.includes('<td class="col-no">${idx + 1}</td>') &&
+    /renderLc[\s\S]*\{ label: "No", cls: "col-no" \}[\s\S]*items\.map\(\(item, idx\)/.test(ownerHtmlContent),
+    'Tabel transaksi dan LC Performance wajib memiliki kolom nomor urut (No)'
   );
   console.log('  ✓ Perbaikan Mobile-Friendly (.table-scroll-wrap, kolom No urut, anti-overflow, tombol periode & tab rapi) terverifikasi');
 
