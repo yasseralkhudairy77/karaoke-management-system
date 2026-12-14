@@ -16,6 +16,7 @@ const backupController = require('../controllers/backupController');
 const analyticsController = require('../controllers/analyticsController');
 const { successResponse, errorResponse } = require('../utils/response');
 const tvBridge = require('../services/tvBridgeService');
+const { resolveMonitorAuth } = require('../services/ownerAuthService');
 
 /*
   Jembatan TV: setelah aksi sesi berhasil, posisi ruangan disesuaikan dengan bridge TV.
@@ -185,14 +186,29 @@ async function handleGetAction(action, req, res) {
       return masterDataController.getPromo2Plus1Settings(req, res);
     case 'getApiCapabilities':
       return successResponse(res, { local_first: true, postgresql: true, outbox_sync: true, owner_mirror_snapshot: true });
+    case 'getOwnerMonitorSession':
+      return mirrorController.getOwnerMonitorSession(req, res);
     case 'getOwnerMirrorSnapshot':
       return mirrorController.getOwnerMirrorSnapshot(req, res);
     case 'getDatabaseBackupStatus':
       return backupController.getDatabaseStatus(req, res);
     case 'exportDatabaseBackup':
       return backupController.exportDatabase(req, res);
-    case 'getOperationalAnalytics':
+    case 'getOperationalAnalytics': {
+      const auth = resolveMonitorAuth(req, req.query || {});
+      if (auth.authenticated && auth.role !== 'owner') {
+        return errorResponse(res, 'Menu Analisa hanya dapat diakses oleh Owner.', 'MONITOR_FORBIDDEN', 403);
+      }
+      if (process.env.OWNER_MIRROR_MODE === 'cloud' || String(req.query?.monitor_auth || '') === '1') {
+        if (!auth.authenticated) {
+          return errorResponse(res, 'Silakan login sebagai Owner untuk mengakses Analisa.', 'MONITOR_AUTH_REQUIRED', 401);
+        }
+        if (auth.role !== 'owner') {
+          return errorResponse(res, 'Menu Analisa hanya dapat diakses oleh Owner.', 'MONITOR_FORBIDDEN', 403);
+        }
+      }
       return analyticsController.getOperationalAnalytics(req, res);
+    }
     default:
       return errorResponse(res, `Aksi GET tidak dikenal: ${action}`, 'UNKNOWN_ACTION');
   }
@@ -243,10 +259,15 @@ async function handlePostAction(action, req, res, payload) {
     case 'getPromos':
     case 'validatePromoCode':
     case 'getApiCapabilities':
+    case 'getOwnerMonitorSession':
     case 'getOwnerMirrorSnapshot':
     case 'getOperationalAnalytics':
       req.query = { ...payload, ...req.query, action };
       return handleGetAction(action, req, res);
+    case 'loginOwnerMonitor':
+      return mirrorController.loginOwnerMonitor(req, res, payload);
+    case 'logoutOwnerMonitor':
+      return mirrorController.logoutOwnerMonitor(req, res);
     case 'prepareRoomSession':
       return roomsController.prepareRoomSession(req, res, payload);
     case 'previewSessionPricing':

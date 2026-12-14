@@ -63,7 +63,11 @@ async function main() {
   for (const period of periodsToSync) {
     console.log(`\n--------------------------------------------------`);
     console.log(`🔍 Mengambil snapshot cloud aktif untuk period="${period}"...`);
-    const getRes = await fetch(`${CLOUD_URL}?action=getOwnerMirrorSnapshot&period=${period}`);
+    const getRes = await fetch(`${CLOUD_URL}?action=getOwnerMirrorSnapshot&period=${period}`, {
+      headers: {
+        'Authorization': `Bearer ${OWNER_TOKEN}`
+      }
+    });
     if (!getRes.ok) {
       console.warn(`Gagal mengambil snapshot untuk period=${period}: HTTP ${getRes.status}`);
       continue;

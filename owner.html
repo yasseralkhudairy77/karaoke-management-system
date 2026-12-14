@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Happy Song Management Monitor</title>
+  <link rel="icon" type="image/jpeg" href="/assets/brand/happy-song-logo-bg.jpg">
   <style>
     :root {
       color-scheme: dark;
@@ -2257,10 +2258,378 @@
         font-size: 1.25rem;
       }
     }
+
+    /* Authentication Gate & Session Controls */
+    .boot-gate,
+    .login-gate {
+      min-height: calc(100dvh - 56px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px 0;
+    }
+
+    .boot-gate[hidden],
+    .login-gate[hidden],
+    #monitorAppView[hidden] {
+      display: none !important;
+    }
+
+    .login-card,
+    .boot-card {
+      width: min(440px, 100%);
+      background: #1e1710;
+      border: 1px solid rgba(242, 196, 91, 0.36);
+      border-radius: 20px;
+      padding: clamp(20px, 4vw, 30px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.48);
+    }
+
+    .boot-card {
+      text-align: center;
+      color: #e2d6ba;
+      font-weight: 700;
+    }
+
+    .login-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .login-brand-logo {
+      width: 58px;
+      height: 58px;
+      border-radius: 14px;
+      object-fit: cover;
+      border: 1px solid rgba(242, 196, 91, 0.45);
+      background: #0d0b08;
+      flex-shrink: 0;
+    }
+
+    .login-eyebrow {
+      margin: 0 0 4px;
+      color: var(--gold);
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+    }
+
+    .login-title {
+      margin: 0;
+      font-size: clamp(1.35rem, 3.6vw, 1.7rem);
+      line-height: 1.12;
+      color: var(--text);
+    }
+
+    .login-subtitle {
+      margin: 0 0 20px;
+      color: #e2d6ba;
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    .login-form {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .login-field {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .login-label {
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .login-select-wrap,
+    .login-password-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .login-select,
+    .login-input {
+      width: 100%;
+      min-height: 48px;
+      background: #16110b;
+      color: var(--text);
+      border: 1.5px solid #a6853c;
+      border-radius: 12px;
+      font-family: inherit;
+      font-size: 16px;
+      font-weight: 600;
+      transition: border-color 0.15s ease;
+    }
+
+    .login-select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding: 10px 44px 10px 14px;
+      cursor: pointer;
+    }
+
+    .login-select option {
+      background: #1e1710;
+      color: #fff7df;
+    }
+
+    .login-input {
+      padding: 10px 48px 10px 14px;
+    }
+
+    .login-select:focus-visible,
+    .login-input:focus-visible,
+    .login-password-toggle:focus-visible,
+    .login-submit-btn:focus-visible,
+    .logout-btn:focus-visible,
+    .login-remember input:focus-visible {
+      outline: 2px solid var(--gold);
+      outline-offset: 2px;
+      border-color: var(--gold);
+    }
+
+    .login-select-chevron {
+      position: absolute;
+      right: 14px;
+      pointer-events: none;
+      color: var(--gold);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .login-role-hint {
+      margin: 0;
+      font-size: 0.82rem;
+      color: #e2d6ba;
+      line-height: 1.4;
+    }
+
+    .login-password-toggle {
+      position: absolute;
+      right: 4px;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: #e2d6ba;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .login-password-toggle:hover {
+      background: rgba(242, 196, 91, 0.14);
+      color: var(--gold);
+    }
+
+    .login-remember {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      cursor: pointer;
+      color: #e2d6ba;
+      font-size: 0.88rem;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    .login-remember input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--gold);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .login-alert {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #2c1117;
+      border: 1px solid #fb7185;
+      color: #fecdd3;
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    .login-alert[hidden] {
+      display: none !important;
+    }
+
+    .login-submit-btn {
+      width: 100%;
+      min-height: 48px;
+      border: 1px solid var(--gold);
+      border-radius: 12px;
+      background: var(--gold);
+      color: #140f08;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      padding: 12px 16px;
+      transition: filter 0.15s ease;
+    }
+
+    .login-submit-btn:hover:not(:disabled) {
+      filter: brightness(1.06);
+      background: var(--gold);
+    }
+
+    .login-submit-btn:disabled {
+      opacity: 0.72;
+      cursor: wait;
+    }
+
+    .session-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px 10px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(242, 196, 91, 0.16);
+    }
+
+    .session-user-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: #e2d6ba;
+    }
+
+    .session-user-role {
+      color: var(--gold);
+      font-weight: 800;
+    }
+
+    .logout-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 38px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.14);
+      color: #fecdd3;
+      font-size: 0.8rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .logout-btn:hover {
+      background: rgba(251, 113, 133, 0.24);
+    }
+
+    @media (max-width: 820px) {
+      .session-bar {
+        justify-content: space-between;
+      }
+      .logout-btn {
+        min-height: 42px;
+      }
+    }
   </style>
 </head>
 <body>
   <main class="page">
+    <section id="monitorBootView" class="boot-gate" aria-live="polite">
+      <div class="boot-card">Memeriksa sesi Management Monitor...</div>
+    </section>
+
+    <section id="monitorLoginView" class="login-gate" hidden aria-labelledby="loginTitleHeading">
+      <div class="login-card">
+        <div class="login-brand">
+          <img class="login-brand-logo" src="/assets/brand/happy-song-logo-bg.jpg" alt="Happy Song Karaoke">
+          <div>
+            <p class="login-eyebrow">Happy Song Karaoke</p>
+            <h1 class="login-title" id="loginTitleHeading">Management Monitor</h1>
+          </div>
+        </div>
+        <p class="login-subtitle">Pilih akun pengguna dan masukkan password untuk membuka laporan operasional.</p>
+
+        <form id="monitorLoginForm" class="login-form" novalidate>
+          <input type="text" id="loginUsernameHidden" name="username" autocomplete="username" value="owner" tabindex="-1" aria-hidden="true" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden;border:0;padding:0;margin:0;">
+          <div class="login-field">
+            <label class="login-label" for="loginRoleSelect">Pilih Akun</label>
+            <div class="login-select-wrap">
+              <select id="loginRoleSelect" name="role" class="login-select" aria-describedby="loginRoleHint">
+                <option value="owner">Owner (Akses Penuh)</option>
+                <option value="mamih">Mamih (Koordinator LC)</option>
+              </select>
+              <span class="login-select-chevron" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 20 20" fill="none">
+                  <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </div>
+            <p id="loginRoleHint" class="login-role-hint">Akses penuh ke semua menu laporan, analisa, stok, dan closing.</p>
+          </div>
+
+          <div class="login-field">
+            <label class="login-label" for="loginPasswordInput">Password</label>
+            <div class="login-password-wrap">
+              <input
+                id="loginPasswordInput"
+                name="password"
+                type="password"
+                class="login-input"
+                placeholder="Masukkan password akun"
+                autocomplete="current-password"
+                required
+              >
+              <button
+                type="button"
+                id="togglePasswordBtn"
+                class="login-password-toggle"
+                aria-label="Tampilkan password"
+                aria-pressed="false"
+              >
+                <svg id="togglePasswordIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M2 12C4.6 7.5 8 5.5 12 5.5C16 5.5 19.4 7.5 22 12C19.4 16.5 16 18.5 12 18.5C8 18.5 4.6 16.5 2 12Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <label class="login-remember" for="loginRememberInput">
+            <input id="loginRememberInput" type="checkbox" checked>
+            <span>Tetap masuk di perangkat ini selama 30 hari</span>
+          </label>
+
+          <div id="loginErrorBox" class="login-alert" role="alert" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex-shrink:0;margin-top:2px;">
+              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M12 7.5V13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="12" cy="16.5" r="1.1" fill="currentColor"/>
+            </svg>
+            <span id="loginErrorText">Password tidak sesuai.</span>
+          </div>
+
+          <button type="submit" id="loginSubmitBtn" class="login-submit-btn">Masuk ke Monitor</button>
+        </form>
+      </div>
+    </section>
+
+    <div id="monitorAppView" hidden>
     <header class="header">
       <div class="brand-heading">
         <img class="brand-logo" src="/assets/brand/happy-song-logo-bg.jpg" alt="Happy Song Karaoke">
@@ -2272,6 +2641,17 @@
       <section class="status-card">
         <div class="status" id="connectionStatus"><span class="dot"></span><span>Memuat snapshot...</span></div>
         <div class="small" id="lastUpdate">-</div>
+        <div class="session-bar">
+          <span class="session-user-label">Akun: <span class="session-user-role" id="activeUserLabel">-</span></span>
+          <button type="button" id="logoutButton" class="logout-btn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 16L20 12L15 8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M20 12H9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              <path d="M12 4H6C4.9 4 4 4.9 4 6V18C4 19.1 4.9 20 6 20H12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span>Keluar</span>
+          </button>
+        </div>
       </section>
     </header>
 
@@ -2307,6 +2687,7 @@
     <nav class="tabs" id="monitorTabs" aria-label="Management Monitor Tabs"></nav>
 
     <section id="content"></section>
+    </div>
   </main>
 
   <!-- Modal Dialog Rincian Transaksi -->
@@ -2384,6 +2765,35 @@
     let roomStatusFilter = "all";
     let analyticsCompareTo = "previous_period";
     let customAnalyticsData = null;
+    let currentSessionUser = null;
+    let monitorRefreshTimer = null;
+
+    function getAllowedTabs() {
+      const allowedKeys = Array.isArray(currentSessionUser?.allowed_tabs)
+        ? currentSessionUser.allowed_tabs
+        : null;
+      if (!allowedKeys) return [];
+      return TABS.filter(tab => allowedKeys.includes(tab.key));
+    }
+
+    function canAccessTab(tabKey) {
+      if (!currentSessionUser) return false;
+      const allowedKeys = Array.isArray(currentSessionUser.allowed_tabs) ? currentSessionUser.allowed_tabs : [];
+      return allowedKeys.includes(tabKey);
+    }
+
+    function getDefaultTabForSession() {
+      if (currentSessionUser?.default_tab && canAccessTab(currentSessionUser.default_tab)) {
+        return currentSessionUser.default_tab;
+      }
+      const allowed = getAllowedTabs();
+      return allowed.length ? allowed[0].key : "rooms";
+    }
+
+    function normalizeActiveTab(requestedTab = activeTab) {
+      if (canAccessTab(requestedTab)) return requestedTab;
+      return getDefaultTabForSession();
+    }
 
     const formatCurrency = (value) => new Intl.NumberFormat("id-ID", {
       style: "currency",
@@ -2496,7 +2906,9 @@
     }
 
     function renderTabs() {
-      document.getElementById("monitorTabs").innerHTML = TABS.map(tab => `
+      const visibleTabs = getAllowedTabs();
+      activeTab = normalizeActiveTab(activeTab);
+      document.getElementById("monitorTabs").innerHTML = visibleTabs.map(tab => `
         <button type="button" class="tab-button ${tab.key === activeTab ? "active" : ""}" data-tab="${tab.key}">
           ${tab.label}
         </button>
@@ -2563,10 +2975,11 @@
 
       const commDisplay = totalSalesComm > 0 ? `-${formatCurrency(totalSalesComm)}` : formatCurrency(0);
       const paidTrxCount = Number(summary.paid_transactions || transactions.filter(t => t.payment_status === 'paid').length || 0);
-      const paidMetricAttrs = paidRev > 0
+      const canOpenTransactions = canAccessTab("transactions");
+      const paidMetricAttrs = (paidRev > 0 && canOpenTransactions)
         ? `data-go-to-tab="transactions" data-filter-status="paid" tabindex="0" role="button" aria-label="Lihat ${paidTrxCount} transaksi lunas" title="Klik untuk membuka menu Transaksi (${formatCurrency(paidRev)} lunas)"`
         : '';
-      const paidMetricNote = paidRev > 0
+      const paidMetricNote = (paidRev > 0 && canOpenTransactions)
         ? `${formatNumber(paidTrxCount)} transaksi lunas ›`
         : `${formatNumber(paidTrxCount)} transaksi lunas`;
 
@@ -2574,29 +2987,37 @@
         ? summary.total_room_revenue
         : transactions.reduce((sum, t) => sum + Number(t.room_total || 0), 0)
       );
-      const roomTrxCount = transactions.filter(t => Number(t.room_total || 0) > 0).length;
-      const roomMetricAttrs = roomRev > 0
+      const roomTrxCount = Number(summary.room_sessions_count !== undefined
+        ? summary.room_sessions_count
+        : transactions.filter(t => Number(t.room_total || 0) > 0).length
+      );
+      const roomMetricAttrs = (roomRev > 0 && canOpenTransactions)
         ? `data-go-to-tab="transactions" tabindex="0" role="button" aria-label="Lihat ${roomTrxCount} transaksi sewa room" title="Klik untuk membuka menu Transaksi (${formatCurrency(roomRev)} sewa room)"`
         : '';
-      const roomMetricNote = roomRev > 0
+      const roomMetricNote = (roomRev > 0 && canOpenTransactions)
         ? `${formatNumber(roomTrxCount)} sesi sewa room ›`
         : `${formatNumber(roomTrxCount)} sesi sewa`;
 
-      const fnbQty = Number(snapshot.fnb_sold_summary?.total_qty || 0);
+      const fnbQty = Number(summary.fnb_sold_qty !== undefined
+        ? summary.fnb_sold_qty
+        : (snapshot.fnb_sold_summary?.total_qty || 0)
+      );
       const fnbRev = Number(summary.total_fnb_revenue || 0);
-      const fnbMetricAttrs = fnbRev > 0
-        ? `data-go-to-tab="fnb_sold" tabindex="0" role="button" aria-label="Lihat rincian menu F&B terjual" title="Klik untuk membuka menu F&B Terjual (${formatCurrency(fnbRev)})"`
+      const canOpenFnb = canAccessTab("fnb");
+      const fnbMetricAttrs = (fnbRev > 0 && canOpenFnb)
+        ? `data-go-to-tab="fnb" tabindex="0" role="button" aria-label="Lihat rincian menu F&B terjual" title="Klik untuk membuka menu F&B Terjual (${formatCurrency(fnbRev)})"`
         : '';
-      const fnbMetricNote = fnbRev > 0
+      const fnbMetricNote = (fnbRev > 0 && canOpenFnb)
         ? `${formatNumber(fnbQty)} item terjual ›`
         : `${formatNumber(fnbQty)} item terjual`;
 
       const lcCount = Number(snapshot.lc_performance?.active_lc_count || 0);
       const lcRev = Number(summary.total_lc_revenue || 0);
-      const lcMetricAttrs = lcRev > 0
+      const canOpenLc = canAccessTab("lc");
+      const lcMetricAttrs = (lcRev > 0 && canOpenLc)
         ? `data-go-to-tab="lc" tabindex="0" role="button" aria-label="Lihat performa LC" title="Klik untuk membuka menu LC Performance (${formatCurrency(lcRev)})"`
         : '';
-      const lcMetricNote = lcRev > 0
+      const lcMetricNote = (lcRev > 0 && canOpenLc)
         ? `${formatNumber(lcCount)} LC perform ›`
         : `${formatNumber(lcCount)} LC perform`;
 
@@ -4561,7 +4982,10 @@
         lc: renderLc,
         closing: renderClosing,
       };
-      content.innerHTML = (renderers[activeTab] || renderOverview)(currentSnapshot);
+      activeTab = normalizeActiveTab(activeTab);
+      const fallbackTab = getDefaultTabForSession();
+      const renderer = renderers[activeTab] || renderers[fallbackTab] || renderRooms;
+      content.innerHTML = renderer(currentSnapshot);
       const autoScrollChart = content.querySelector('.overview-chart-scroll-wrapper[data-auto-scroll-end="true"]');
       if (autoScrollChart && autoScrollChart.scrollWidth > autoScrollChart.clientWidth) {
         autoScrollChart.scrollLeft = autoScrollChart.scrollWidth;
@@ -4598,6 +5022,7 @@
     }
 
     async function loadSnapshot() {
+      if (!currentSessionUser) return;
       try {
         let url = `${API_URL}&period=${encodeURIComponent(activePeriod)}`;
         if (activePeriod === "custom") {
@@ -4609,8 +5034,12 @@
         }
         url += `&_=${Date.now()}`;
 
-        const response = await fetch(url, { cache: "no-store" });
+        const response = await fetch(url, { cache: "no-store", credentials: "same-origin" });
         const data = await response.json();
+        if (response.status === 401 || data?.code === "MONITOR_AUTH_REQUIRED") {
+          handleSessionExpired("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+          return;
+        }
         if (!response.ok || !data.ok) throw new Error(data.error || `HTTP ${response.status}`);
 
         currentSnapshot = data;
@@ -4656,7 +5085,9 @@
     document.getElementById("content").addEventListener("click", (event) => {
       const jumpBtn = event.target.closest("[data-go-to-tab]");
       if (jumpBtn) {
-        activeTab = jumpBtn.dataset.goToTab;
+        const targetTab = jumpBtn.dataset.goToTab;
+        if (!canAccessTab(targetTab)) return;
+        activeTab = targetTab;
         if (jumpBtn.dataset.filterStatus) {
           transactionStatusFilter = jumpBtn.dataset.filterStatus;
         } else if (activeTab === "transactions") {
@@ -4729,7 +5160,9 @@
         const jumpBtn = event.target.closest("[data-go-to-tab]");
         if (jumpBtn) {
           event.preventDefault();
-          activeTab = jumpBtn.dataset.goToTab;
+          const targetTab = jumpBtn.dataset.goToTab;
+          if (!canAccessTab(targetTab)) return;
+          activeTab = targetTab;
           if (jumpBtn.dataset.filterStatus) {
             transactionStatusFilter = jumpBtn.dataset.filterStatus;
           } else if (activeTab === "transactions") {
@@ -4757,10 +5190,11 @@
         inventoryStatusFilter = event.target.value;
         renderContent();
       } else if (event.target && event.target.id === "analyticsCompareSelect") {
+        if (!canAccessTab("analytics")) return;
         analyticsCompareTo = event.target.value;
         try {
           setStatus("Memperbarui analisa...", "cleaning");
-          let analyticsUrl = `/exec?action=getOperationalAnalytics&period=${encodeURIComponent(activePeriod)}&compare_to=${encodeURIComponent(analyticsCompareTo)}`;
+          let analyticsUrl = `/exec?action=getOperationalAnalytics&monitor_auth=1&period=${encodeURIComponent(activePeriod)}&compare_to=${encodeURIComponent(analyticsCompareTo)}`;
           if (activePeriod === "custom") {
             const sDate = document.getElementById("customStartDate")?.value || customStartDate;
             const eDate = document.getElementById("customEndDate")?.value || customEndDate;
@@ -4769,8 +5203,12 @@
             }
           }
           analyticsUrl += `&_=${Date.now()}`;
-          const res = await fetch(analyticsUrl);
+          const res = await fetch(analyticsUrl, { cache: "no-store", credentials: "same-origin" });
           const json = await res.json();
+          if (res.status === 401 || json?.code === "MONITOR_AUTH_REQUIRED") {
+            handleSessionExpired("Sesi login Anda telah berakhir. Silakan masuk kembali.");
+            return;
+          }
           if (json && (json.ok || json.success)) {
             customAnalyticsData = json.data || json;
             setStatus("Cloud Mirror Aktif", "available");
@@ -4867,7 +5305,9 @@
     document.getElementById("monitorTabs").addEventListener("click", (event) => {
       const button = event.target.closest("[data-tab]");
       if (!button) return;
-      activeTab = button.dataset.tab;
+      const targetTab = button.dataset.tab;
+      if (!canAccessTab(targetTab)) return;
+      activeTab = targetTab;
       setUrlState();
       renderTabs();
       renderContent();
@@ -4977,10 +5417,222 @@
       }
     });
 
-    renderPeriodButtons();
-    renderTabs();
-    loadSnapshot();
-    setInterval(loadSnapshot, REFRESH_MS);
+    const ROLE_HINTS = {
+      owner: "Akses penuh ke semua menu laporan, analisa, stok, dan closing.",
+      mamih: "Akses khusus menu Room (status & omzet) serta LC Performance."
+    };
+
+    function setLoginError(message = "") {
+      const box = document.getElementById("loginErrorBox");
+      const textEl = document.getElementById("loginErrorText");
+      if (!box || !textEl) return;
+      if (!message) {
+        box.hidden = true;
+        textEl.textContent = "";
+        return;
+      }
+      textEl.textContent = message;
+      box.hidden = false;
+    }
+
+    function updateLoginRoleHint() {
+      const selectEl = document.getElementById("loginRoleSelect");
+      const hintEl = document.getElementById("loginRoleHint");
+      const hiddenUserEl = document.getElementById("loginUsernameHidden");
+      if (hiddenUserEl && selectEl) {
+        hiddenUserEl.value = selectEl.value || "owner";
+      }
+      if (!selectEl || !hintEl) return;
+      hintEl.textContent = ROLE_HINTS[selectEl.value] || ROLE_HINTS.owner;
+    }
+
+    function stopRefreshLoop() {
+      if (monitorRefreshTimer) {
+        clearInterval(monitorRefreshTimer);
+        monitorRefreshTimer = null;
+      }
+    }
+
+    function startRefreshLoop() {
+      stopRefreshLoop();
+      monitorRefreshTimer = setInterval(() => {
+        if (currentSessionUser) loadSnapshot();
+      }, REFRESH_MS);
+    }
+
+    function showLoginView(errorMessage = "") {
+      stopRefreshLoop();
+      currentSessionUser = null;
+      currentSnapshot = null;
+      customAnalyticsData = null;
+
+      const bootEl = document.getElementById("monitorBootView");
+      const loginEl = document.getElementById("monitorLoginView");
+      const appEl = document.getElementById("monitorAppView");
+      if (bootEl) bootEl.hidden = true;
+      if (appEl) appEl.hidden = true;
+      if (loginEl) loginEl.hidden = false;
+
+      updateLoginRoleHint();
+      setLoginError(errorMessage);
+    }
+
+    function handleSessionExpired(message) {
+      showLoginView(message || "Sesi login berakhir. Silakan login kembali.");
+      const pwdInput = document.getElementById("loginPasswordInput");
+      if (pwdInput) pwdInput.focus();
+    }
+
+    function showAppView(user) {
+      currentSessionUser = user;
+      const bootEl = document.getElementById("monitorBootView");
+      const loginEl = document.getElementById("monitorLoginView");
+      const appEl = document.getElementById("monitorAppView");
+      const activeUserEl = document.getElementById("activeUserLabel");
+
+      if (activeUserEl) {
+        activeUserEl.textContent = user?.label || (user?.role === "mamih" ? "Mamih" : "Owner");
+      }
+
+      activeTab = normalizeActiveTab(activeTab);
+      setUrlState();
+
+      if (bootEl) bootEl.hidden = true;
+      if (loginEl) loginEl.hidden = true;
+      if (appEl) appEl.hidden = false;
+
+      renderPeriodButtons();
+      renderTabs();
+      loadSnapshot();
+      startRefreshLoop();
+    }
+
+    document.getElementById("loginRoleSelect")?.addEventListener("change", () => {
+      updateLoginRoleHint();
+      setLoginError("");
+    });
+
+    document.getElementById("togglePasswordBtn")?.addEventListener("click", () => {
+      const input = document.getElementById("loginPasswordInput");
+      const btn = document.getElementById("togglePasswordBtn");
+      const icon = document.getElementById("togglePasswordIcon");
+      if (!input || !btn) return;
+      const isHidden = input.type === "password";
+      input.type = isHidden ? "text" : "password";
+      btn.setAttribute("aria-pressed", String(isHidden));
+      btn.setAttribute("aria-label", isHidden ? "Sembunyikan password" : "Tampilkan password");
+      if (icon) {
+        icon.innerHTML = isHidden
+          ? '<path d="M3 3L21 21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M10.6 5.6A10.4 10.4 0 0 1 12 5.5C16 5.5 19.4 7.5 22 12C21.1 13.5 20.1 14.8 18.9 15.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M6.4 6.7C4.7 7.9 3.2 9.7 2 12C4.6 16.5 8 18.5 12 18.5C13.9 18.5 15.6 18 17.2 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'
+          : '<path d="M2 12C4.6 7.5 8 5.5 12 5.5C16 5.5 19.4 7.5 22 12C19.4 16.5 16 18.5 12 18.5C8 18.5 4.6 16.5 2 12Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/>';
+      }
+    });
+
+    document.getElementById("monitorLoginForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const roleSelect = document.getElementById("loginRoleSelect");
+      const pwdInput = document.getElementById("loginPasswordInput");
+      const rememberInput = document.getElementById("loginRememberInput");
+      const submitBtn = document.getElementById("loginSubmitBtn");
+
+      const role = roleSelect?.value || "owner";
+      const password = pwdInput?.value || "";
+      const rememberMe = Boolean(rememberInput?.checked);
+
+      if (!password.trim()) {
+        setLoginError("Masukkan password terlebih dahulu.");
+        pwdInput?.focus();
+        return;
+      }
+
+      setLoginError("");
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Memeriksa password...";
+      }
+
+      try {
+        const response = await fetch("/exec", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "loginOwnerMonitor",
+            role,
+            password,
+            remember_me: rememberMe
+          })
+        });
+        const data = await response.json();
+        if (!response.ok || !data?.ok || !data?.authenticated) {
+          throw new Error(data?.error || "Login gagal. Periksa kembali password Anda.");
+        }
+
+        if (pwdInput) {
+          pwdInput.value = "";
+          pwdInput.type = "password";
+        }
+        const toggleBtn = document.getElementById("togglePasswordBtn");
+        if (toggleBtn) {
+          toggleBtn.setAttribute("aria-pressed", "false");
+          toggleBtn.setAttribute("aria-label", "Tampilkan password");
+        }
+        showAppView(data.user);
+      } catch (err) {
+        setLoginError(err.message || "Gagal memverifikasi login.");
+        pwdInput?.focus();
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Masuk ke Monitor";
+        }
+      }
+    });
+
+    document.getElementById("logoutButton")?.addEventListener("click", async () => {
+      try {
+        await fetch("/exec", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logoutOwnerMonitor" })
+        });
+      } catch (err) {
+        console.warn("Logout request warning:", err);
+      }
+      activeTab = "";
+      transactionStatusFilter = "all";
+      const params = new URLSearchParams(window.location.search);
+      params.delete("tab");
+      params.delete("status");
+      const cleanQuery = params.toString();
+      window.history.replaceState({}, "", cleanQuery ? `${window.location.pathname}?${cleanQuery}` : window.location.pathname);
+      showLoginView("");
+      const pwdInput = document.getElementById("loginPasswordInput");
+      if (pwdInput) {
+        pwdInput.value = "";
+        pwdInput.focus();
+      }
+    });
+
+    async function bootOwnerMonitor() {
+      try {
+        const res = await fetch(`/exec?action=getOwnerMonitorSession&_=${Date.now()}`, {
+          cache: "no-store",
+          credentials: "same-origin"
+        });
+        const data = await res.json();
+        if (res.ok && data?.ok && data?.authenticated && data?.user) {
+          showAppView(data.user);
+          return;
+        }
+      } catch (err) {
+        console.warn("Boot session check failed:", err);
+      }
+      showLoginView("");
+    }
+
+    bootOwnerMonitor();
   </script>
 </body>
 </html>
