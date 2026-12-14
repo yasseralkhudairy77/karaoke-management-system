@@ -302,9 +302,15 @@ async function buildFnbPhysicalConsumption(transactions) {
           WHERE order_id = ANY($1::text[]) AND (is_voided IS FALSE OR is_voided IS NULL)
         `, [orderIds]).catch(() => ({ rows: [] })),
         db.query(`
-          SELECT foic.item_id, SUM(foic.total_qty) AS total_qty
+          SELECT foic.item_id,
+                 SUM(CASE
+                   WHEN COALESCE(foic.qty_per_menu, 0) > 0 THEN foic.qty_per_menu * foi.quantity
+                   ELSE foic.total_qty
+                 END) AS total_qty
           FROM fnb_order_item_components foic
+          JOIN fnb_order_items foi ON foic.order_item_id = foi.order_item_id
           WHERE foic.order_id = ANY($1::text[])
+            AND COALESCE(foi.is_voided, FALSE) = FALSE
           GROUP BY foic.item_id
         `, [orderIds]).catch(() => ({ rows: [] }))
       ]);

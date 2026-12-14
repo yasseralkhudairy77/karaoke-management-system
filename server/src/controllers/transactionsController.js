@@ -3,7 +3,7 @@ const { successResponse, errorResponse } = require('../utils/response');
 const { getOperationalDate, getOperationalDateRange } = require('../utils/operationalDate');
 const { verifyAndUpgradePin } = require('../middleware/auth');
 const { writeOperationalAudit } = require('../services/operationalAuditService');
-const { resolvePackageComponentStockItem } = require('../utils/packageStockResolver');
+const { resolvePackageComponentStockItem, resolveOrderItemComponentQuantities } = require('../utils/packageStockResolver');
 
 function toNumber(value, fallback = 0) {
   const numberValue = Number(value);
@@ -1773,25 +1773,13 @@ async function voidTransactionFnbOrder(req, res, payload) {
       // Komponen paket memakai snapshot transaksi agar perubahan resep master
       // tidak mengubah jumlah stok yang dikembalikan pada void/refund.
       if (item.menu_id) {
-        const snapshotRes = await client.query(`
-          SELECT item_id, component_name, total_qty, component_mode
-          FROM fnb_order_item_components
-          WHERE order_item_id = $1
-          ORDER BY created_at ASC, component_snapshot_id ASC
-        `, [item.order_item_id]);
-        const componentRows = snapshotRes.rowCount > 0
-          ? snapshotRes.rows.map(component => ({
-              item_id: component.item_id,
-              component_name: component.component_name,
-              component_mode: component.component_mode,
-              qty_to_restore: toNumber(component.total_qty, 0)
-            }))
-          : (await client.query('SELECT * FROM recipe WHERE menu_id = $1', [item.menu_id])).rows.map(recipe => ({
-              item_id: recipe.item_id,
-              component_name: recipe.item_id,
-              component_mode: recipe.component_mode || 'included',
-              qty_to_restore: orderQty * toNumber(recipe.qty_used, 1)
-            }));
+        const rawComponents = await resolveOrderItemComponentQuantities(client, item, orderQty);
+        const componentRows = rawComponents.map(component => ({
+          item_id: component.item_id,
+          component_name: component.component_name,
+          component_mode: component.component_mode,
+          qty_to_restore: component.qty
+        }));
 
         for (const component of componentRows) {
           const recipeInvRes = await client.query('SELECT * FROM inventory WHERE stock_item_id = $1 FOR UPDATE', [component.item_id]);

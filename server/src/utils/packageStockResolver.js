@@ -158,7 +158,64 @@ function resolvePackageComponentStockItemSync(comp, packageId = '', packageName 
   return refId || null;
 }
 
+/**
+ * Menghitung daftar komponen stok untuk suatu order_item pada jumlah porsi/paket targetMenuQty.
+ * Menggunakan qty_per_menu terlebih dahulu agar partial void berulang maupun total_qty usang
+ * tidak pernah menimbulkan pengembalian/pemotongan stok pecahan yang salah.
+ */
+async function resolveOrderItemComponentQuantities(client, item, targetMenuQty) {
+  const targetQty = Number(targetMenuQty ?? item?.quantity ?? 1);
+  if (!Number.isFinite(targetQty) || targetQty <= 0 || !item?.order_item_id) {
+    return [];
+  }
+
+  const snapshotRes = await client.query(`
+    SELECT item_id, component_name, qty_per_menu, order_quantity, total_qty, component_mode
+    FROM fnb_order_item_components
+    WHERE order_item_id = $1
+    ORDER BY created_at ASC, component_snapshot_id ASC
+  `, [item.order_item_id]);
+
+  if (snapshotRes.rowCount > 0) {
+    const itemOrderQty = Number(item.quantity || 0);
+    return snapshotRes.rows.map(component => {
+      const qtyPerMenu = Number(component.qty_per_menu || 0);
+      const compOrderQty = Number(component.order_quantity || itemOrderQty || 0);
+      const totalQty = Number(component.total_qty || 0);
+
+      let resolvedQty = 0;
+      if (qtyPerMenu > 0) {
+        resolvedQty = targetQty * qtyPerMenu;
+      } else if (compOrderQty > 0 && targetQty === compOrderQty) {
+        resolvedQty = totalQty;
+      } else if (compOrderQty > 0 && totalQty > 0) {
+        resolvedQty = (totalQty / compOrderQty) * targetQty;
+      } else {
+        resolvedQty = totalQty;
+      }
+
+      return {
+        item_id: component.item_id,
+        component_name: component.component_name,
+        component_mode: component.component_mode || 'included',
+        qty: resolvedQty
+      };
+    });
+  }
+
+  if (!item.menu_id) return [];
+
+  const recipeRes = await client.query('SELECT * FROM recipe WHERE menu_id = $1', [item.menu_id]);
+  return (recipeRes.rows || []).map(recipe => ({
+    item_id: recipe.item_id,
+    component_name: recipe.item_id,
+    component_mode: recipe.component_mode || 'included',
+    qty: targetQty * Number(recipe.qty_used || 1)
+  }));
+}
+
 module.exports = {
   resolvePackageComponentStockItem,
   resolvePackageComponentStockItemSync,
+  resolveOrderItemComponentQuantities,
 };

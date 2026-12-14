@@ -2,7 +2,7 @@ const db = require('../db');
 const { successResponse, errorResponse } = require('../utils/response');
 const { getOperationalDate, getOperationalDateRange } = require('../utils/operationalDate');
 const { writeOperationalAudit } = require('../services/operationalAuditService');
-const { resolvePackageComponentStockItemSync } = require('../utils/packageStockResolver');
+const { resolvePackageComponentStockItemSync, resolveOrderItemComponentQuantities } = require('../utils/packageStockResolver');
 
 const FNB_GENERAL_ROOM_ID = 'FNB-GENERAL';
 const FNB_GENERAL_ROOM_NAME = 'F&B Umum';
@@ -505,26 +505,13 @@ async function restoreStockForFnbOrders(client, orderIds, cancelledBy = 'Kasir',
       }
     }
 
-    const snapshotRes = await client.query(`
-      SELECT item_id, component_name, total_qty, component_mode
-      FROM fnb_order_item_components
-      WHERE order_item_id = $1
-      ORDER BY created_at ASC, component_snapshot_id ASC
-    `, [item.order_item_id]);
-
-    const componentRows = snapshotRes.rowCount > 0
-      ? snapshotRes.rows.map(component => ({
-          item_id: component.item_id,
-          component_name: component.component_name,
-          component_mode: component.component_mode,
-          qty_to_restore: Number(component.total_qty || 0)
-        }))
-      : (await client.query('SELECT * FROM recipe WHERE menu_id = $1', [item.menu_id])).rows.map(recipe => ({
-          item_id: recipe.item_id,
-          component_name: recipe.item_id,
-          component_mode: recipe.component_mode || 'included',
-          qty_to_restore: orderQty * Number(recipe.qty_used || 1)
-        }));
+    const rawComponents = await resolveOrderItemComponentQuantities(client, item, orderQty);
+    const componentRows = rawComponents.map(component => ({
+      item_id: component.item_id,
+      component_name: component.component_name,
+      component_mode: component.component_mode,
+      qty_to_restore: component.qty
+    }));
 
     for (const component of componentRows) {
       const recipeInvRes = await client.query('SELECT * FROM inventory WHERE stock_item_id = $1 FOR UPDATE', [component.item_id]);
@@ -636,29 +623,13 @@ async function restoreStockForSingleOrderItem(client, item, qtyToRestore, cancel
     }
   }
 
-  const snapshotRes = await client.query(`
-    SELECT item_id, component_name, total_qty, component_mode
-    FROM fnb_order_item_components
-    WHERE order_item_id = $1
-    ORDER BY created_at ASC, component_snapshot_id ASC
-  `, [item.order_item_id]);
-
-  const baseOrderQty = Number(item.quantity || 1);
-  const ratio = baseOrderQty > 0 ? (returnQty / baseOrderQty) : 1;
-
-  const componentRows = snapshotRes.rowCount > 0
-    ? snapshotRes.rows.map(component => ({
-        item_id: component.item_id,
-        component_name: component.component_name,
-        component_mode: component.component_mode,
-        qty_to_restore: Number(component.total_qty || 0) * ratio
-      }))
-    : (await client.query('SELECT * FROM recipe WHERE menu_id = $1', [item.menu_id])).rows.map(recipe => ({
-        item_id: recipe.item_id,
-        component_name: recipe.item_id,
-        component_mode: recipe.component_mode || 'included',
-        qty_to_restore: returnQty * Number(recipe.qty_used || 1)
-      }));
+  const rawComponents = await resolveOrderItemComponentQuantities(client, item, returnQty);
+  const componentRows = rawComponents.map(component => ({
+    item_id: component.item_id,
+    component_name: component.component_name,
+    component_mode: component.component_mode,
+    qty_to_restore: component.qty
+  }));
 
   for (const component of componentRows) {
     const recipeInvRes = await client.query('SELECT * FROM inventory WHERE stock_item_id = $1 FOR UPDATE', [component.item_id]);
@@ -726,7 +697,14 @@ async function voidOpenFnbOrderItem(req, res, payload) {
     const affectedOrderIds = new Set();
     const voidedSummary = [];
 
-    let remainingVoidCount = Number(qty_to_void) > 0 ? Number(qty_to_void) : Infinity;
+    let remainingVoidCount = Infinity;
+    if (qty_to_void !== undefined && qty_to_void !== null && qty_to_void !== '') {
+      const parsedVoidQty = Number(qty_to_void);
+      if (!Number.isInteger(parsedVoidQty) || parsedVoidQty < 1) {
+        throw new Error('Jumlah item yang di-void harus berupa bilangan bulat minimal 1.');
+      }
+      remainingVoidCount = parsedVoidQty;
+    }
 
     for (const item of items) {
       if (String(item.order_status || '').toLowerCase() !== 'open') {
@@ -758,16 +736,29 @@ async function voidOpenFnbOrderItem(req, res, payload) {
           WHERE order_item_id = $3
         `, [remainingQty, remainingSubtotal, item.order_item_id]);
 
+        // Sinkronkan snapshot komponen agar sisa qty konsisten saat void/batal berikutnya
+        await client.query(`
+          UPDATE fnb_order_item_components
+          SET order_quantity = $1,
+              total_qty = CASE
+                WHEN COALESCE(qty_per_menu, 0) > 0 THEN qty_per_menu * $1
+                WHEN COALESCE(order_quantity, 0) > 0 THEN (total_qty / order_quantity) * $1
+                ELSE total_qty * ($1::numeric / NULLIF($3::numeric, 0))
+              END
+          WHERE order_item_id = $2
+        `, [remainingQty, item.order_item_id, currentQty]);
+
         await client.query(`
           INSERT INTO fnb_order_items (
             order_id, menu_id, menu_name, category, price, quantity, subtotal,
             is_voided, void_reason, voided_at, voided_by, is_complimentary,
-            original_price, stock_deducted
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8, CURRENT_TIMESTAMP, $9, $10, $11, FALSE)
+            original_price, stock_deducted, menu_type_snapshot
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE, $8, CURRENT_TIMESTAMP, $9, $10, $11, FALSE, $12)
         `, [
           item.order_id, item.menu_id, item.menu_name, item.category, itemPrice,
           numVoid, numVoid * itemPrice, reason, voided_by,
-          Boolean(item.is_complimentary), Number(item.original_price || 0)
+          Boolean(item.is_complimentary), Number(item.original_price || 0),
+          item.menu_type_snapshot || 'regular'
         ]);
 
         voidedSummary.push(`${item.menu_name} (${numVoid}x)`);
