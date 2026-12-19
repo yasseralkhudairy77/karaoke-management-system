@@ -225,6 +225,12 @@ async function saveCashierClosing(req, res, payload) {
       pushOwnerMirrorSnapshot().catch(err => console.error('Auto mirror push on closing error:', err.message));
     } catch (_) {}
 
+    // Backup otomatis ke folder lokal (disinkron Google Drive) setelah closing, berjalan di belakang layar.
+    try {
+      const { triggerAutoBackupAfterClosing } = require('../services/autoBackupService');
+      triggerAutoBackupAfterClosing();
+    } catch (_) {}
+
     return successResponse(res, {
       message: `Tutup kasir tanggal ${todayOpDate} berhasil disimpan.`,
       closing_id: closingId,

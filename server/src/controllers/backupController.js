@@ -74,44 +74,71 @@ async function getDatabaseStatus(req, res) {
   }
 }
 
-async function exportDatabase(req, res) {
+/*
+  Membaca seluruh tabel backup dalam SATU transaksi REPEATABLE READ READ ONLY.
+  Semua SELECT melihat snapshot database yang sama, sehingga transaksi kasir yang masuk
+  di tengah proses backup tidak membuat isi antar tabel tidak sinkron
+  (mis. transaksi tersimpan tetapi item F&B-nya belum). Kasir tetap bisa menulis seperti biasa:
+  snapshot read-only tidak mengunci tabel.
+*/
+async function buildBackupPayload() {
+  const client = await db.pool.connect();
+  const tableData = {};
+  const tableCounts = {};
+  let totalRecords = 0;
+
   try {
-    const tableData = {};
-    const tableCounts = {};
-    let totalRecords = 0;
+    await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
 
     for (const tableName of BACKUP_TABLES) {
+      // SAVEPOINT agar satu tabel yang gagal dibaca (mis. belum ada di skema lama)
+      // tidak membatalkan snapshot untuk tabel-tabel berikutnya.
+      await client.query('SAVEPOINT backup_table');
       try {
-        const result = await db.query(`SELECT * FROM "${tableName}"`);
+        const result = await client.query(`SELECT * FROM "${tableName}"`);
         tableData[tableName] = result.rows;
         tableCounts[tableName] = result.rows.length;
         totalRecords += result.rows.length;
+        await client.query('RELEASE SAVEPOINT backup_table');
       } catch (tableErr) {
+        await client.query('ROLLBACK TO SAVEPOINT backup_table');
         console.warn(`[BACKUP] Peringatan membaca tabel ${tableName}:`, tableErr.message);
         tableData[tableName] = [];
         tableCounts[tableName] = 0;
       }
     }
 
-    const now = new Date();
-    const timestampStr = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `happy_song_backup_${timestampStr}.json`;
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 
-    const payload = {
-      app: 'Happy Song Karaoke Management System',
-      schema_version: '1.0',
-      backup_type: 'full_database_snapshot',
-      created_at: now.toISOString(),
-      database: process.env.PGDATABASE || 'happy_song_pos',
-      total_tables: BACKUP_TABLES.length,
-      total_records: totalRecords,
-      table_counts: tableCounts,
-      data: tableData
-    };
+  return {
+    app: 'Happy Song Karaoke Management System',
+    schema_version: '1.0',
+    backup_type: 'full_database_snapshot',
+    created_at: new Date().toISOString(),
+    database: process.env.PGDATABASE || 'happy_song_pos',
+    total_tables: BACKUP_TABLES.length,
+    total_records: totalRecords,
+    table_counts: tableCounts,
+    data: tableData
+  };
+}
+
+async function exportDatabase(req, res) {
+  try {
+    const payload = await buildBackupPayload();
+    const timestampStr = payload.created_at.replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `happy_song_backup_${timestampStr}.json`;
 
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    return res.send(JSON.stringify(payload, null, 2));
+    // Tanpa indentasi: ukuran file ±30-40% lebih kecil sehingga tetap di bawah batas unggah restore.
+    return res.send(JSON.stringify(payload));
   } catch (err) {
     console.error('[BACKUP] Gagal mengekspor database:', err);
     return errorResponse(res, `Gagal membuat backup database: ${err.message}`);
@@ -292,8 +319,61 @@ async function restoreDatabase(req, res, explicitPayload = null) {
   }
 }
 
+async function getAutoBackupStatus(req, res) {
+  try {
+    const { getAutoBackupStatus: readStatus } = require('../services/autoBackupService');
+    return res.json({ ok: true, success: true, ...readStatus(), ...getServerTimeFields() });
+  } catch (err) {
+    return errorResponse(res, `Gagal membaca status backup otomatis: ${err.message}`);
+  }
+}
+
+async function runAutoBackupNow(req, res) {
+  try {
+    const { getAutoBackupConfig, runAutoBackup } = require('../services/autoBackupService');
+    if (!getAutoBackupConfig().enabled) {
+      return errorResponse(res, 'Backup otomatis tidak aktif di server ini.', 'AUTO_BACKUP_DISABLED', 400);
+    }
+    const result = await runAutoBackup('manual');
+    if (!result.ok) {
+      return errorResponse(res, `Backup ke folder gagal: ${result.error}`, 'AUTO_BACKUP_FAILED', 500);
+    }
+    return res.json({
+      ok: true,
+      success: true,
+      message: `Backup tersimpan: ${result.file_name}`,
+      backup: result
+    });
+  } catch (err) {
+    return errorResponse(res, `Gagal menjalankan backup: ${err.message}`);
+  }
+}
+
+/*
+  Restore dari body gzip (Content-Type: application/gzip).
+  Browser mengompres { admin_pin, confirmation_text, backup } sebelum dikirim, sehingga
+  backup besar tidak terbentur batas 50MB body JSON. Isi setelah dekompres diproses oleh restoreDatabase biasa.
+*/
+async function restoreDatabaseFromGzip(req, res) {
+  let payload;
+  try {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return errorResponse(res, 'Body restore kosong atau bukan data gzip.', 'INVALID_BACKUP_FORMAT', 400);
+    }
+    const zlib = require('zlib');
+    payload = JSON.parse(zlib.gunzipSync(req.body).toString('utf8'));
+  } catch (err) {
+    return errorResponse(res, `File backup terkompresi tidak dapat dibaca: ${err.message}`, 'INVALID_BACKUP_FORMAT', 400);
+  }
+  return restoreDatabase(req, res, payload);
+}
+
 module.exports = {
   BACKUP_TABLES,
+  getAutoBackupStatus,
+  runAutoBackupNow,
+  restoreDatabaseFromGzip,
+  buildBackupPayload,
   getDatabaseStatus,
   exportDatabase,
   restoreDatabase

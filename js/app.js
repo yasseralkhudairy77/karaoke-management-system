@@ -1152,6 +1152,8 @@ let isExportingDatabaseBackup = false;
 let selectedRestoreFile = null;
 let selectedRestoreContent = null;
 let restoreDatabaseModalState = null;
+let autoBackupStatus = null;
+let isRunningAutoBackupNow = false;
 let deleteMasterConfirmation = null;
 let isDeletingMasterData = false;
 let transactionDeleteConfirmation = null;
@@ -25756,7 +25758,10 @@ async function loadDatabaseBackupStatus() {
   renderRooms();
   try {
     const url = buildApiUrl("getDatabaseBackupStatus");
-    const response = await fetch(url, { cache: "no-store" });
+    const [response] = await Promise.all([
+      fetch(url, { cache: "no-store" }),
+      loadAutoBackupStatus()
+    ]);
     if (response.ok) {
       const data = await response.json();
       if (data && data.ok) {
@@ -25769,6 +25774,154 @@ async function loadDatabaseBackupStatus() {
     isLoadingDatabaseBackupStatus = false;
     renderRooms();
   }
+}
+
+async function loadAutoBackupStatus() {
+  try {
+    const response = await fetch(buildApiUrl("getAutoBackupStatus"), { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data && data.ok) {
+      autoBackupStatus = data;
+    }
+  } catch (err) {
+    console.warn("Gagal memuat status backup otomatis:", err);
+  }
+}
+
+async function runAutoBackupNow() {
+  if (isRunningAutoBackupNow) return;
+  isRunningAutoBackupNow = true;
+  renderRooms();
+  try {
+    showInlineNotice("Membuat backup ke folder sinkron Google Drive...", "info");
+    const result = await postApiAction({ action: "runAutoBackupNow" });
+    if (!result || !result.ok) {
+      throw new Error(result?.error || result?.message || "Backup ke folder gagal.");
+    }
+    showInlineNotice(result.message || "Backup ke folder berhasil.", "success");
+  } catch (error) {
+    console.error("Gagal menjalankan backup otomatis:", error);
+    showInlineNotice(`Backup ke folder gagal: ${error.message}`, "error");
+  } finally {
+    isRunningAutoBackupNow = false;
+    await loadAutoBackupStatus();
+    renderRooms();
+  }
+}
+
+async function readGzipFileAsText(file) {
+  if (typeof DecompressionStream === "undefined") {
+    throw new Error("Browser ini tidak mendukung file .gz. Gunakan Google Chrome versi terbaru.");
+  }
+  const stream = file.stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+
+async function gzipTextToBlob(text) {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Response(stream).blob();
+}
+
+function formatBackupBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+  return `${Math.max(1, Math.round(value / 1024))} KB`;
+}
+
+function formatBackupDateTime(isoString) {
+  if (!isoString) return "-";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+}
+
+const AUTO_BACKUP_REASON_LABELS = {
+  jadwal: "Jadwal harian",
+  susulan: "Susulan",
+  closing: "Setelah closing",
+  manual: "Manual"
+};
+
+function createAutoBackupPanel() {
+  const panel = document.createElement("div");
+  panel.className = "database-backup-card auto-backup-card";
+
+  const status = autoBackupStatus;
+  const enabled = Boolean(status?.enabled);
+  const lastSuccess = status?.last_success || null;
+  const lastError = status?.last_error || null;
+  const isStale = enabled && Boolean(status?.stale);
+
+  let stateClass = "ok";
+  let stateText = "Backup otomatis berjalan normal";
+  if (!status) {
+    stateClass = "unknown";
+    stateText = "Status backup otomatis belum dimuat";
+  } else if (!enabled) {
+    stateClass = "off";
+    stateText = "Backup otomatis tidak aktif di server ini";
+  } else if (isStale) {
+    stateClass = "danger";
+    stateText = lastSuccess
+      ? "PERINGATAN: lebih dari 26 jam tanpa backup yang berhasil"
+      : "PERINGATAN: belum ada backup otomatis yang berhasil";
+  }
+
+  const recentFiles = Array.isArray(status?.recent_files) ? status.recent_files : [];
+  const folderLabels = { harian: "Harian", mingguan: "Mingguan", bulanan: "Bulanan" };
+  const fileRows = recentFiles.length
+    ? recentFiles.map(file => `
+        <div class="auto-backup-file-row">
+          <span class="auto-backup-folder-tag ${escapeHtml(file.folder)}">${escapeHtml(folderLabels[file.folder] || file.folder)}</span>
+          <span class="auto-backup-file-name">${escapeHtml(file.name)}</span>
+          <span class="auto-backup-file-size">${formatBackupBytes(file.size_bytes)}</span>
+        </div>`).join("")
+    : `<p class="auto-backup-empty">Belum ada file backup di folder.</p>`;
+
+  const errorBlock = enabled && lastError && (!lastSuccess || lastError.finished_at > lastSuccess.finished_at)
+    ? `<div class="db-danger-alert auto-backup-error"><strong>Backup terakhir gagal</strong> (${formatBackupDateTime(lastError.finished_at)}): ${escapeHtml(lastError.error || "-")}</div>`
+    : "";
+
+  panel.innerHTML = `
+    <div class="auto-backup-head">
+      <h4 class="db-card-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="db-card-icon-svg" style="color: #a78bfa;">
+          <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path>
+        </svg>
+        <span>Backup Otomatis (Google Drive)</span>
+      </h4>
+      <span class="auto-backup-state ${stateClass}"><span class="db-badge-dot"></span>${escapeHtml(stateText)}</span>
+    </div>
+    ${errorBlock}
+    <div class="auto-backup-body">
+      <div class="db-spec-table auto-backup-specs">
+        <div class="db-spec-row"><span class="db-spec-key">Backup terakhir</span><span class="db-spec-val">${lastSuccess ? `${formatBackupDateTime(lastSuccess.finished_at)} · ${escapeHtml(AUTO_BACKUP_REASON_LABELS[lastSuccess.reason] || lastSuccess.reason)}` : "-"}</span></div>
+        <div class="db-spec-row"><span class="db-spec-key">Ukuran / isi</span><span class="db-spec-val">${lastSuccess ? `${formatBackupBytes(lastSuccess.size_bytes)} · ${(lastSuccess.total_records || 0).toLocaleString("id-ID")} baris${lastSuccess.verified ? " · terverifikasi" : ""}` : "-"}</span></div>
+        <div class="db-spec-row"><span class="db-spec-key">Jadwal berikutnya</span><span class="db-spec-val">${enabled ? formatBackupDateTime(status?.next_scheduled_at) : "-"}</span></div>
+        <div class="db-spec-row"><span class="db-spec-key">Folder tujuan</span><span class="db-spec-val">${escapeHtml(status?.dir || "-")}</span></div>
+        <div class="db-spec-row"><span class="db-spec-key">Retensi</span><span class="db-spec-val">${enabled ? `${status.keep_daily} harian · ${status.keep_weekly} mingguan · bulanan selamanya` : "-"}</span></div>
+      </div>
+      <div class="auto-backup-files">
+        <span class="auto-backup-files-title">File backup terbaru</span>
+        ${fileRows}
+      </div>
+    </div>
+    <div class="auto-backup-foot">
+      <button type="button" class="db-action-btn btn-auto-backup" data-action="run-auto-backup-now" ${!enabled || isRunningAutoBackupNow ? "disabled" : ""}>
+        ${isRunningAutoBackupNow ? "Membuat Backup..." : "Backup ke Folder Sekarang"}
+      </button>
+      <span class="db-btn-help">Backup dibuat otomatis setiap hari jam ${escapeHtml(status?.daily_time || "05:00")} WIB dan setelah closing kasir. Folder disinkron ke Google Drive selama aplikasi Google Drive berjalan di PC ini.</span>
+    </div>
+  `;
+  return panel;
 }
 
 async function downloadDatabaseBackup() {
@@ -25814,7 +25967,8 @@ async function downloadDatabaseBackup() {
 
 async function handleRestoreFileSelected(file) {
   try {
-    const text = await file.text();
+    const isGzip = /\.gz$/i.test(file.name || "");
+    const text = isGzip ? await readGzipFileAsText(file) : await file.text();
     const parsed = JSON.parse(text);
     if (!parsed || typeof parsed !== "object" || !parsed.data || typeof parsed.data !== "object") {
       throw new Error("Format file cadangan tidak sesuai. Objek data tabel tidak ditemukan.");
@@ -25883,7 +26037,7 @@ async function confirmRestoreDatabase() {
       backup: selectedRestoreContent
     };
 
-    const result = await postApiAction(payload);
+    const result = await postRestoreDatabasePayload(payload);
     if (!result || !result.ok) {
       throw new Error(result?.error || result?.message || "Gagal memulihkan database.");
     }
@@ -25905,6 +26059,31 @@ async function confirmRestoreDatabase() {
       renderRooms();
     }
   }
+}
+
+/*
+  Restore dikirim terkompres (gzip) ke /backup/restore-gz agar backup besar tidak terbentur
+  batas 50MB body JSON server. Browser tanpa CompressionStream memakai jalur lama.
+*/
+async function postRestoreDatabasePayload(payload) {
+  if (typeof CompressionStream === "undefined" || !/\/exec$/.test(API_BASE_URL)) {
+    return postApiAction(payload);
+  }
+  const body = await gzipTextToBlob(JSON.stringify(payload));
+  const response = await fetch(API_BASE_URL.replace(/\/exec$/, "/backup/restore-gz"), {
+    method: "POST",
+    headers: { "Content-Type": "application/gzip" },
+    cache: "no-store",
+    body
+  });
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (_) {}
+  if (!response.ok && !data) {
+    throw new Error(`Permintaan gagal dengan status ${response.status}.`);
+  }
+  return data;
 }
 
 function createDatabaseBackupSection() {
@@ -25967,6 +26146,8 @@ function createDatabaseBackupSection() {
     </div>
   `;
   section.appendChild(ribbon);
+
+  section.appendChild(createAutoBackupPanel());
 
   const grid = document.createElement("div");
   grid.className = "database-backup-grid";
@@ -26121,7 +26302,7 @@ function createDatabaseBackupSection() {
   const fileInputHidden = document.createElement("input");
   fileInputHidden.type = "file";
   fileInputHidden.id = "dbRestoreFileInput";
-  fileInputHidden.accept = ".json,application/json";
+  fileInputHidden.accept = ".json,.gz,application/json,application/gzip";
   fileInputHidden.dataset.action = "select-restore-backup-file";
   fileInputHidden.style.display = "none";
 
@@ -26165,7 +26346,7 @@ function createDatabaseBackupSection() {
         </svg>
         <p class="no-file-text">Belum ada berkas cadangan yang dipilih.</p>
         <button type="button" class="master-button secondary btn-choose-file" data-action="select-restore-file-click">
-          Pilih Berkas Cadangan (.json)
+          Pilih Berkas Cadangan (.json / .json.gz)
         </button>
       </div>
     `;
@@ -39742,6 +39923,11 @@ async function handleRoomAction(event) {
 
   if (action === "download-db-backup") {
     await downloadDatabaseBackup();
+    return;
+  }
+
+  if (action === "run-auto-backup-now") {
+    await runAutoBackupNow();
     return;
   }
 

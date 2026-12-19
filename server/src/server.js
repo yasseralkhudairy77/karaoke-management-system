@@ -7,6 +7,7 @@ const apiRoutes = require('./routes/api');
 const { startSyncWorker, getSyncStatus } = require('./services/railwaySyncWorker');
 const { startOwnerMirrorPushWorker, getOwnerMirrorPushStatus } = require('./services/ownerMirrorPushWorker');
 const { startTvSweeperWorker, getTvSweeperStatus, getBridgeHealth } = require('./services/tvBridgeService');
+const { startAutoBackupWorker } = require('./services/autoBackupService');
 const { getServerTimeFields } = require('./utils/response');
 
 const app = express();
@@ -137,6 +138,7 @@ function startServer(port = PORT, bindHost = BIND_HOST) {
   if (process.env.DISABLE_TV_SWEEPER !== '1') {
     startTvSweeperWorker(parseInt(process.env.TV_BRIDGE_SWEEP_INTERVAL_MS || '60000', 10));
   }
+  startAutoBackupWorker();
 
   return app.listen(port, bindHost, () => {
     console.log('===========================================================');

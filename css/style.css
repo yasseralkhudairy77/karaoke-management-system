@@ -13331,6 +13331,157 @@ select.action-confirmation-input option {
   border-top: 3px solid #ef4444;
 }
 
+/* Kartu Backup Otomatis (Google Drive) */
+.database-backup-card.auto-backup-card {
+  border-top: 3px solid #a78bfa;
+  margin-bottom: 16px;
+  gap: 12px;
+}
+
+.auto-backup-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.auto-backup-head .db-card-title {
+  margin: 0;
+}
+
+.auto-backup-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.auto-backup-state.ok {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.auto-backup-state.danger {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.45);
+}
+
+.auto-backup-state.off,
+.auto-backup-state.unknown {
+  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.1);
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.auto-backup-error {
+  margin-bottom: 0;
+}
+
+.auto-backup-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.auto-backup-specs {
+  margin-bottom: 0;
+}
+
+.auto-backup-specs .db-spec-val {
+  text-align: right;
+  word-break: break-all;
+}
+
+.auto-backup-files {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #110d08;
+  border: 1px solid rgba(226, 184, 92, 0.15);
+  border-radius: 6px;
+  padding: 10px 12px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.auto-backup-files-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted, #94a3b8);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 2px;
+}
+
+.auto-backup-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+}
+
+.auto-backup-file-name {
+  flex: 1;
+  color: #e2e8f0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-backup-file-size {
+  color: var(--muted, #94a3b8);
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-backup-folder-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.12);
+  color: #7dd3fc;
+}
+
+.auto-backup-folder-tag.mingguan {
+  background: rgba(167, 139, 250, 0.14);
+  color: #c4b5fd;
+}
+
+.auto-backup-folder-tag.bulanan {
+  background: rgba(226, 184, 92, 0.16);
+  color: #fcd34d;
+}
+
+.auto-backup-empty {
+  margin: 0;
+  font-size: 0.76rem;
+  color: var(--muted, #94a3b8);
+}
+
+.auto-backup-foot {
+  display: flex;
+  flex-direction: column;
+  max-width: 420px;
+}
+
+.db-action-btn.btn-auto-backup {
+  background: #7c3aed;
+  color: #ffffff;
+  border: 1px solid rgba(124, 58, 237, 0.5);
+  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.25);
+}
+
+.db-action-btn.btn-auto-backup:hover:not(:disabled) {
+  background: #6d28d9;
+}
+
 .db-card-title {
   display: flex;
   align-items: center;

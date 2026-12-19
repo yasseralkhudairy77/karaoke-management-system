@@ -194,6 +194,8 @@ async function handleGetAction(action, req, res) {
       return backupController.getDatabaseStatus(req, res);
     case 'exportDatabaseBackup':
       return backupController.exportDatabase(req, res);
+    case 'getAutoBackupStatus':
+      return backupController.getAutoBackupStatus(req, res);
     case 'getOperationalAnalytics': {
       const auth = resolveMonitorAuth(req, req.query || {});
       if (auth.authenticated && auth.role !== 'owner') {
@@ -476,6 +478,10 @@ async function handlePostAction(action, req, res, payload) {
       return backupController.exportDatabase(req, res);
     case 'restoreDatabaseBackup':
       return backupController.restoreDatabase(req, res, payload);
+    case 'getAutoBackupStatus':
+      return backupController.getAutoBackupStatus(req, res);
+    case 'runAutoBackupNow':
+      return backupController.runAutoBackupNow(req, res);
     default:
       return errorResponse(res, `Aksi POST tidak dikenal: ${action}`, 'UNKNOWN_ACTION');
   }
@@ -558,5 +564,13 @@ router.get('/backup/status', (req, res) => backupController.getDatabaseStatus(re
 router.get('/backup/export', (req, res) => backupController.exportDatabase(req, res));
 router.post('/backup/export', (req, res) => backupController.exportDatabase(req, res));
 router.post('/backup/restore', (req, res) => backupController.restoreDatabase(req, res));
+router.get('/backup/auto/status', (req, res) => backupController.getAutoBackupStatus(req, res));
+router.post('/backup/auto/run', (req, res) => backupController.runAutoBackupNow(req, res));
+// Restore terkompres: body gzip mentah, tidak terbentur batas 50MB parser JSON global.
+router.post(
+  '/backup/restore-gz',
+  express.raw({ type: ['application/gzip', 'application/octet-stream'], limit: '300mb' }),
+  (req, res) => backupController.restoreDatabaseFromGzip(req, res)
+);
 
 module.exports = router;

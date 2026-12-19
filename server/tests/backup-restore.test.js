@@ -75,12 +75,25 @@ async function runBackupRestoreTests() {
   // We can mock db.query to return dummy records
   const db = require('../src/db');
   const originalQuery = db.query;
-  db.query = async (text) => {
-    return { rows: [{ id: 'sample_id', name: 'sample_name' }] };
-  };
+  const originalPoolConnect = db.pool.connect;
+  const clientStatements = [];
+  let clientReleased = false;
+  db.pool.connect = async () => ({
+    query: async (text) => {
+      clientStatements.push(text);
+      if (/^SELECT \* FROM/.test(text)) {
+        return { rows: [{ id: 'sample_id', name: 'sample_name' }] };
+      }
+      return { rows: [] };
+    },
+    release: () => { clientReleased = true; }
+  });
 
   try {
     await exportDatabase({}, mockExportRes);
+    assert.strictEqual(clientStatements[0], 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY', 'Export must read inside a read-only snapshot transaction');
+    assert.ok(clientStatements.includes('COMMIT'), 'Snapshot transaction must be committed');
+    assert.ok(clientReleased, 'Pool client must be released');
     assert.ok(mockExportRes.headers['Content-Disposition'].includes('attachment; filename="happy_song_backup_'), 'Header must specify attachment filename');
     assert.strictEqual(exportedData.app, 'Happy Song Karaoke Management System');
     assert.strictEqual(exportedData.schema_version, '1.0');
@@ -88,9 +101,11 @@ async function runBackupRestoreTests() {
     assert.ok(exportedData.data && typeof exportedData.data === 'object');
     assert.ok(exportedData.data.settings, 'Export must include settings table');
     assert.ok(exportedData.data.transactions, 'Export must include transactions table');
+    assert.strictEqual(exportedData.total_records, 41, 'One sample row per table');
     console.log('  ✓ PASS: Database export produces valid schema metadata & table data snapshot');
   } finally {
     db.query = originalQuery;
+    db.pool.connect = originalPoolConnect;
   }
 
   // Test 5: Status Check Response

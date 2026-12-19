@@ -48,4 +48,15 @@ assert.ok(cssContent.includes('.btn-restore'), 'CSS must define .btn-restore');
 assert.ok(cssContent.includes('.restore-modal-warning-banner'), 'CSS must define .restore-modal-warning-banner');
 console.log('  ✓ PASS: All Backup & Restore UI classes present in style.css');
 
+// Test 6: Auto backup panel & gzip restore
+console.log('Test 6: Verifying auto backup panel and gzip restore support...');
+assert.ok(appJsContent.includes('function createAutoBackupPanel()'), 'createAutoBackupPanel must exist');
+assert.ok(appJsContent.includes('section.appendChild(createAutoBackupPanel());'), 'Backup section must render auto backup panel');
+assert.ok(appJsContent.includes('action === "run-auto-backup-now"'), 'handleRoomAction must handle run-auto-backup-now');
+assert.ok(appJsContent.includes('buildApiUrl("getAutoBackupStatus")'), 'Must load auto backup status');
+assert.ok(appJsContent.includes('new DecompressionStream("gzip")'), 'Restore must read .json.gz files');
+assert.ok(appJsContent.includes('"/backup/restore-gz"'), 'Restore must post compressed payload');
+assert.ok(cssContent.includes('.auto-backup-card'), 'CSS must define .auto-backup-card');
+console.log('  ✓ PASS: Auto backup panel and gzip restore wired');
+
 console.log('\nAll Backup & Restore UI Tests Passed Successfully! 🎉\n');
